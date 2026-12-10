@@ -1,0 +1,534 @@
+"""Application controller, cross-platform QSettings, and Hybrid 50/50 SpriteManager.
+
+Acts as the clean mediator between pure-Python core/ and PySide6 views via Qt signals.
+Online PokéAPI fallback downloads strictly into an invisible temporary OS cache
+(cleaned on exit) — never saving visible files into the user's project directory.
+"""
+
+from __future__ import annotations
+
+import sys
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QRunnable, QSettings, Qt, QThreadPool, Signal
+from PySide6.QtGui import QColor, QFont, QPainter, QPixmap, QPixmapCache
+
+from core import (
+    ALL_GAMES_ID,
+    AbilityInfo,
+    EphemeralOnlineSupport,
+    GameContext,
+    PokedexRepository,
+    PokemonForm,
+    TeamMember,
+    TrackerProfile,
+    TypeEngine,
+)
+
+DEFAULT_GAME_ID = ALL_GAMES_ID  # Start in Global Encyclopedia by default
+
+
+def get_app_root() -> Path:
+    """Return writable project/bundle root cleanly on Linux, Windows, and PyInstaller."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def get_resource_path(relative_path: str) -> Path:
+    """Resolve bundled read-only UI assets cleanly on Linux, Windows, and PyInstaller."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidate = Path(sys._MEIPASS) / relative_path
+        if candidate.exists():
+            return candidate
+    return get_app_root() / relative_path
+
+
+class _SpriteFetchTask(QRunnable):
+    """Background PokéAPI sprite fetcher writing ONLY into invisible OS temp cache."""
+
+    def __init__(
+        self,
+        online: EphemeralOnlineSupport,
+        form_id: int,
+        generation_id: int,
+        rel_key: str,
+        shiny: bool,
+        callback,
+    ) -> None:
+        super().__init__()
+        self._online = online
+        self._form_id = form_id
+        self._gen_id = generation_id
+        self._rel_key = rel_key
+        self._shiny = shiny
+        self._callback = callback
+
+    def run(self) -> None:
+        data = self._online.fetch_sprite_bytes(
+            rel_key=self._rel_key,
+            form_id=self._form_id,
+            generation_id=self._gen_id,
+            shiny=self._shiny,
+        )
+        self._callback(self._rel_key, data is not None)
+
+
+class _EnrichmentFetchTask(QRunnable):
+    """Background 50/50 PokéAPI metadata helper storing strictly in invisible temp cache."""
+
+    def __init__(
+        self,
+        online: EphemeralOnlineSupport,
+        identifier: str,
+        species_id: int,
+        callback,
+    ) -> None:
+        super().__init__()
+        self._online = online
+        self._identifier = identifier
+        self._species_id = species_id
+        self._callback = callback
+
+    def run(self) -> None:
+        data = self._online.fetch_pokemon_enrichment(self._identifier, self._species_id)
+        if data is not None:
+            self._callback(self._identifier, data)
+
+
+class SpriteManager(QObject):
+    """Hybrid 50/50 local-first sprite cache + invisible temporary PokéAPI fallback."""
+
+    sprite_loaded = Signal(str)
+
+    def __init__(
+        self,
+        sprites_dir: Path,
+        online: EphemeralOnlineSupport,
+        cache_mb: int = 128,
+        allow_on_demand: bool = True,
+    ) -> None:
+        super().__init__()
+        self._sprites_dir = sprites_dir
+        self._online = online
+        self._allow_on_demand = allow_on_demand
+        self._online.set_enabled(allow_on_demand)
+        self._inflight_lock = threading.Lock()
+        self._inflight: set[str] = set()
+        self._failed_once: set[str] = set()
+        self._pool = QThreadPool.globalInstance()
+        self._pool.setMaxThreadCount(max(6, self._pool.maxThreadCount()))
+        self.set_cache_limit_mb(cache_mb)
+
+    @property
+    def sprites_dir(self) -> Path:
+        return self._sprites_dir
+
+    def set_sprites_dir(self, path: Path) -> None:
+        self._sprites_dir = path
+        QPixmapCache.clear()
+
+    def set_cache_limit_mb(self, mb: int) -> None:
+        QPixmapCache.setCacheLimit(max(16, mb) * 1024)
+
+    def set_allow_on_demand(self, enabled: bool) -> None:
+        self._allow_on_demand = enabled
+        self._online.set_enabled(enabled)
+
+    def clear_cache(self) -> None:
+        with self._inflight_lock:
+            self._failed_once.clear()
+        self._online.clear_failed()
+        QPixmapCache.clear()
+
+    def _on_fetch_done(self, rel_key: str, ok: bool) -> None:
+        with self._inflight_lock:
+            self._inflight.discard(rel_key)
+            if ok:
+                self._failed_once.discard(rel_key)
+            else:
+                self._failed_once.add(rel_key)
+        if ok:
+            self.sprite_loaded.emit(rel_key)
+
+    def _find_any_local_sprite(self, form_id: int | None, shiny: bool) -> Path | None:
+        if form_id is None:
+            return None
+        sub = "shiny/" if shiny else ""
+        for bucket in ("official", "gen5", "gen4", "gen3", "gen2", "gen1"):
+            cand = self._sprites_dir / f"{bucket}/{sub}{form_id}.webp"
+            if cand.exists() and cand.stat().st_size > 0:
+                return cand
+        return None
+
+    def _scale_pixmap(self, raw: QPixmap, size: int, generation_id: int) -> QPixmap:
+        mode = (
+            Qt.TransformationMode.FastTransformation
+            if generation_id <= 5 and max(raw.width(), raw.height()) <= 104
+            else Qt.TransformationMode.SmoothTransformation
+        )
+        return raw.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, mode)
+
+    def get_pixmap(
+        self,
+        rel_path: str,
+        size: int = 84,
+        *,
+        form_id: int | None = None,
+        generation_id: int = 5,
+        shiny: bool = False,
+        fallback_name: str = "?",
+        accent_hex: str = "#262b34",
+    ) -> QPixmap:
+        """Load sprite: RAM -> local offline bundle -> invisible temp online cache -> async PokéAPI."""
+        cache_key = f"{rel_path}|f{form_id}|s{int(shiny)}@{size}"
+        cached = QPixmapCache.find(cache_key)
+        if cached is not None and not cached.isNull():
+            return cached
+
+        # 1. Local bundled offline sprite
+        full_path = self._sprites_dir / rel_path
+        if rel_path and full_path.exists() and full_path.stat().st_size > 0:
+            raw = QPixmap(str(full_path))
+            if not raw.isNull():
+                scaled = self._scale_pixmap(raw, size, generation_id)
+                QPixmapCache.insert(cache_key, scaled)
+                return scaled
+
+        # 2. Invisible temporary online cache (already fetched this session)
+        if rel_path:
+            temp_bytes = self._online.get_cached_sprite_bytes(rel_path)
+            if temp_bytes:
+                raw = QPixmap()
+                if raw.loadFromData(temp_bytes) and not raw.isNull():
+                    scaled = self._scale_pixmap(raw, size, generation_id)
+                    QPixmapCache.insert(cache_key, scaled)
+                    return scaled
+
+        # 3. Queue background 50/50 online fetch into invisible temporary cache (never visible disk)
+        should_fetch = False
+        if self._allow_on_demand and form_id is not None and rel_path:
+            with self._inflight_lock:
+                if rel_path not in self._inflight and rel_path not in self._failed_once:
+                    self._inflight.add(rel_path)
+                    should_fetch = True
+        if should_fetch:
+            task = _SpriteFetchTask(
+                online=self._online,
+                form_id=form_id,
+                generation_id=generation_id,
+                rel_key=rel_path,
+                shiny=shiny,
+                callback=self._on_fetch_done,
+            )
+            self._pool.start(task)
+
+        # 4. While fetching (or offline), reuse any local sprite bucket for this form_id
+        alt_local = self._find_any_local_sprite(form_id, shiny=shiny)
+        if alt_local is not None:
+            raw = QPixmap(str(alt_local))
+            if not raw.isNull():
+                return self._scale_pixmap(raw, size, generation_id)
+
+        return self._make_placeholder(size, fallback_name, accent_hex)
+
+    @staticmethod
+    def _make_placeholder(size: int, name: str, accent_hex: str) -> QPixmap:
+        key = f"__placeholder__:{name[:2]}:{accent_hex}:{size}"
+        cached = QPixmapCache.find(key)
+        if cached is not None and not cached.isNull():
+            return cached
+
+        pm = QPixmap(size, size)
+        pm.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pm)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+        bg = QColor(accent_hex)
+        bg.setAlpha(45)
+        border = QColor(accent_hex)
+        border.setAlpha(150)
+
+        margin = max(6, size // 10)
+        painter.setBrush(bg)
+        painter.setPen(border)
+        painter.drawEllipse(margin, margin, size - margin * 2, size - margin * 2)
+
+        painter.setPen(QColor("#f3f4f6"))
+        font = QFont("Inter", max(12, size // 4), QFont.Weight.Bold)
+        painter.setFont(font)
+        initials = (name[:2] or "?").upper()
+        painter.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, initials)
+        painter.end()
+
+        QPixmapCache.insert(key, pm)
+        return pm
+
+
+class AppController(QObject):
+    """Central MVC controller mediating between core/ repository and all Qt views."""
+
+    game_changed = Signal(object)                     # GameContext
+    profile_changed = Signal(object)                  # TrackerProfile
+    pokemon_selected = Signal(object)                 # PokemonForm
+    tracker_updated = Signal(int, bool, bool)         # form_id, caught, shiny_caught
+    add_to_team_requested = Signal(object, object)    # PokemonForm, AbilityInfo | None
+    add_member_to_team_requested = Signal(object)     # TeamMember
+    compare_requested = Signal(int, int)              # species_id, game_id
+    grid_columns_changed = Signal(int)
+    database_reloaded = Signal()
+    enrichment_loaded = Signal(str, dict)             # identifier, metadata
+    status_message = Signal(str)
+
+    def __init__(
+        self,
+        db_path: Path | None = None,
+        sprites_dir: Path | None = None,
+        auto_cache_sprites: bool | None = None,
+    ) -> None:
+        super().__init__()
+        self._settings = QSettings("KuroDex", "KuroDex")
+        root = get_app_root()
+
+        default_db = root / "data" / "pokedex.db"
+        default_sprites = root / "data" / "sprites"
+
+        saved_db = Path(str(self._settings.value("paths/db_path", str(default_db))))
+        saved_sprites = Path(str(self._settings.value("paths/sprites_dir", str(default_sprites))))
+
+        resolved_db = db_path if db_path is not None else (saved_db if saved_db.exists() else default_db)
+        resolved_sprites = sprites_dir if sprites_dir is not None else saved_sprites
+
+        self._repo = PokedexRepository(resolved_db)
+        cache_mb = int(self._settings.value("performance/pixmap_cache_mb", 128))
+        # Hybrid 50/50 online support enabled by default (stores strictly in invisible temp cache)
+        allow_on_demand = True if auto_cache_sprites is None else auto_cache_sprites
+        self._online = EphemeralOnlineSupport(enabled=allow_on_demand)
+        self._sprites = SpriteManager(
+            resolved_sprites,
+            online=self._online,
+            cache_mb=cache_mb,
+            allow_on_demand=allow_on_demand,
+        )
+        self._enrichment_inflight: set[str] = set()
+
+        # Always start on Global Encyclopedia by default
+        self._active_game = self._repo.get_game(DEFAULT_GAME_ID)
+        self._selected_pokemon: PokemonForm | None = None
+
+        saved_profile_id = int(self._settings.value("tracker/active_profile_id", 1))
+        self._active_profile = self._repo.get_tracker_profile(saved_profile_id)
+
+    @property
+    def repo(self) -> PokedexRepository:
+        return self._repo
+
+    @property
+    def sprites(self) -> SpriteManager:
+        return self._sprites
+
+    @property
+    def online(self) -> EphemeralOnlineSupport:
+        return self._online
+
+    @property
+    def settings(self) -> QSettings:
+        return self._settings
+
+    @property
+    def active_game(self) -> GameContext:
+        return self._active_game
+
+    @property
+    def active_profile(self) -> TrackerProfile:
+        return self._active_profile
+
+    @property
+    def active_profile_id(self) -> int:
+        return self._active_profile.profile_id
+
+    def request_online_enrichment(self, identifier: str, species_id: int) -> None:
+        """Asynchronously fetch supplemental PokéAPI details into invisible temp cache."""
+        if not self._online.enabled or identifier in self._enrichment_inflight:
+            return
+        self._enrichment_inflight.add(identifier)
+
+        def _done(ident: str, payload: dict) -> None:
+            self._enrichment_inflight.discard(ident)
+            self.enrichment_loaded.emit(ident, payload)
+
+        QThreadPool.globalInstance().start(
+            _EnrichmentFetchTask(self._online, identifier, species_id, _done)
+        )
+
+    def set_active_profile(self, profile_id: int) -> None:
+        prof = self._repo.get_tracker_profile(profile_id)
+        self._active_profile = prof
+        self._settings.setValue("tracker/active_profile_id", prof.profile_id)
+        self.profile_changed.emit(prof)
+
+    def create_profile(self, name: str, base_game_id: int = ALL_GAMES_ID, notes: str = "") -> TrackerProfile:
+        prof = self._repo.create_tracker_profile(name, base_game_id=base_game_id, notes=notes)
+        self.set_active_profile(prof.profile_id)
+        self.status_message.emit(f"Partida «{prof.name}» creada.")
+        return prof
+
+    def rename_active_profile(self, name: str, base_game_id: int | None = None, notes: str | None = None) -> TrackerProfile:
+        prof = self._repo.update_tracker_profile(
+            self._active_profile.profile_id,
+            name=name,
+            base_game_id=base_game_id,
+            notes=notes,
+        )
+        self._active_profile = prof
+        self.profile_changed.emit(prof)
+        self.status_message.emit(f"Partida actualizada: «{prof.name}».")
+        return prof
+
+    def delete_active_profile(self) -> TrackerProfile:
+        old_name = self._active_profile.name
+        self._repo.delete_tracker_profile(self._active_profile.profile_id)
+        profiles = self._repo.list_tracker_profiles()
+        self._active_profile = profiles[0]
+        self._settings.setValue("tracker/active_profile_id", self._active_profile.profile_id)
+        self.profile_changed.emit(self._active_profile)
+        self.status_message.emit(f"Partida «{old_name}» eliminada.")
+        return self._active_profile
+
+    @property
+    def active_type_engine(self) -> TypeEngine:
+        return self._repo.get_type_engine(self._active_game.id)
+
+    @property
+    def grid_columns(self) -> int:
+        val = int(self._settings.value("ui/grid_columns", 4))
+        return val if val in (3, 4, 5) else 4
+
+    def set_grid_columns(self, cols: int) -> None:
+        cols = max(3, min(5, cols))
+        self._settings.setValue("ui/grid_columns", cols)
+        self.grid_columns_changed.emit(cols)
+
+    def set_game(self, game_id: int) -> None:
+        if game_id == self._active_game.id:
+            return
+        self._active_game = self._repo.get_game(game_id)
+        self._settings.setValue("context/game_id", game_id)
+        self.game_changed.emit(self._active_game)
+
+    def select_pokemon(self, pokemon: PokemonForm) -> None:
+        self._selected_pokemon = pokemon
+        self.pokemon_selected.emit(pokemon)
+
+    def select_pokemon_by_form_id(self, form_id: int) -> None:
+        mon = self._repo.get_pokemon_form(form_id, self._active_game.id)
+        if mon is not None:
+            self.select_pokemon(mon)
+
+    def toggle_caught(
+        self,
+        form_id: int,
+        *,
+        caught: bool | None = None,
+        shiny_caught: bool | None = None,
+        game_id: int | None = None,
+    ) -> None:
+        target_gid = self._active_game.id if game_id is None else game_id
+        pid = self._active_profile.profile_id
+        current = self._repo.get_pokemon_form(form_id, target_gid, profile_id=pid)
+        if current is None:
+            return
+        next_caught = (not current.caught) if caught is None else caught
+        next_shiny = current.shiny_caught if shiny_caught is None else shiny_caught
+        if not next_caught:
+            next_shiny = False
+        entry = self._repo.set_tracker_status(
+            target_gid,
+            form_id,
+            caught=next_caught,
+            shiny_caught=next_shiny,
+            profile_id=pid,
+        )
+        self.tracker_updated.emit(form_id, entry.caught, entry.shiny_caught)
+
+    def update_tracker_notes(self, form_id: int, nickname: str, notes: str, *, game_id: int | None = None) -> None:
+        target_gid = self._active_game.id if game_id is None else game_id
+        entry = self._repo.set_tracker_status(
+            target_gid,
+            form_id,
+            nickname=nickname,
+            notes=notes,
+            profile_id=self._active_profile.profile_id,
+        )
+        self.tracker_updated.emit(form_id, entry.caught, entry.shiny_caught)
+        self.status_message.emit("Notas de captura guardadas.")
+
+    def save_tracker_build(
+        self,
+        form_id: int,
+        *,
+        caught: bool,
+        shiny_caught: bool,
+        nickname: str,
+        notes: str,
+        level: int,
+        ability_id: int | None,
+        nature_id: int | None,
+        item: str,
+        move_ids: list[int],
+        game_id: int | None = None,
+    ) -> None:
+        target_gid = self._active_game.id if game_id is None else game_id
+        entry = self._repo.set_tracker_status(
+            target_gid,
+            form_id,
+            caught=caught,
+            shiny_caught=shiny_caught,
+            nickname=nickname,
+            notes=notes,
+            level=level,
+            ability_id=ability_id,
+            nature_id=nature_id,
+            item=item,
+            move_ids=move_ids,
+            profile_id=self._active_profile.profile_id,
+        )
+        self.tracker_updated.emit(form_id, entry.caught, entry.shiny_caught)
+        self.status_message.emit(f"Guardado en «{self._active_profile.name}».")
+
+    def request_add_to_team(self, pokemon: PokemonForm, ability: AbilityInfo | None = None) -> None:
+        member = self._repo.build_team_member_from_tracker(
+            pokemon.form_id,
+            self._active_game.id,
+            profile_id=self._active_profile.profile_id,
+        )
+        if member is not None:
+            if ability is not None and pokemon.caught_ability_id is None:
+                member.active_ability = ability
+            self.add_member_to_team_requested.emit(member)
+        else:
+            self.add_to_team_requested.emit(pokemon, ability)
+
+    def request_add_member_to_team(self, member: TeamMember) -> None:
+        self.add_member_to_team_requested.emit(member)
+
+    def request_compare(self, species_id: int, game_id: int | None = None) -> None:
+        self.compare_requested.emit(species_id, self._active_game.id if game_id is None else game_id)
+
+    def reload_database(self, new_db_path: Path | None = None) -> None:
+        if new_db_path is not None and new_db_path != self._repo.db_path:
+            self._repo.close()
+            self._repo = PokedexRepository(new_db_path)
+            self._settings.setValue("paths/db_path", str(new_db_path))
+        else:
+            self._repo.reload_caches()
+        self._sprites.clear_cache()
+        self._active_game = self._repo.get_game(self._active_game.id)
+        self.database_reloaded.emit()
+        self.game_changed.emit(self._active_game)
+        self.status_message.emit("Base de datos sincronizada.")
+
+    def close(self) -> None:
+        self._online.cleanup()
+        self._repo.close()

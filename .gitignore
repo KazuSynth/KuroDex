@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+.pytest_cache/
+
+# Local ETL caches & generated assets
+data/pokeapi_csv/
+data/sprites/
+data/pokedex.db
+data/pokedex.db-wal
+data/pokedex.db-shm
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Android generated assets, build outputs & local signing keys
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/assets/
+android/*.jks
+android/*.keystore

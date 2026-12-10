@@ -1,0 +1,257 @@
+package com.kurodex.app.domain
+
+import com.kurodex.app.domain.engine.ShowdownCodec
+import com.kurodex.app.domain.engine.SpriteCandidatePlanner
+import com.kurodex.app.domain.engine.TeamAnalyzer
+import com.kurodex.app.domain.engine.TypeEngine
+import com.kurodex.app.domain.engine.classifyRole
+import com.kurodex.app.domain.model.AbilityInfo
+import com.kurodex.app.domain.model.GameContext
+import com.kurodex.app.domain.model.MoveInfo
+import com.kurodex.app.domain.model.NatureInfo
+import com.kurodex.app.domain.model.PokemonForm
+import com.kurodex.app.domain.model.TeamMember
+import com.kurodex.app.domain.model.TypeInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DomainEngineTest {
+    private val ground = TypeInfo(5, "ground", "Tierra", "Ground", "#E2BF65", false)
+    private val steel = TypeInfo(9, "steel", "Acero", "Steel", "#B7B7CE", false)
+    private val psychic = TypeInfo(14, "psychic", "Psíquico", "Psychic", "#F95587", true)
+    private val ghost = TypeInfo(8, "ghost", "Fantasma", "Ghost", "#735797", false)
+    private val fire = TypeInfo(10, "fire", "Fuego", "Fire", "#EE8130", true)
+    private val water = TypeInfo(11, "water", "Agua", "Water", "#6390F0", true)
+
+    private val gen5Game = GameContext(
+        id = 11,
+        versionGroupId = 11,
+        name = "Generación V — Teselia",
+        shortName = "Gen V",
+        regionTitle = "Teselia (Gen V)",
+        generationId = 5,
+        maxSpeciesId = 649,
+        hasAbilities = true,
+        hasPhysicalSpecialSplit = true,
+        hasFairyType = false,
+        hasMegas = false,
+    )
+
+    private val gen1Game = GameContext(
+        id = 2,
+        versionGroupId = 2,
+        name = "Generación I — Kanto",
+        shortName = "Gen I",
+        regionTitle = "Kanto (Gen I)",
+        generationId = 1,
+        maxSpeciesId = 151,
+        hasAbilities = false,
+        hasPhysicalSpecialSplit = false,
+        hasFairyType = false,
+        hasMegas = false,
+    )
+
+    private fun samplePokemon(
+        formId: Int,
+        speciesId: Int,
+        name: String,
+        t1: TypeInfo,
+        t2: TypeInfo? = null,
+        hp: Int = 80,
+        atk: Int = 80,
+        def: Int = 80,
+        spa: Int = 80,
+        spd: Int = 80,
+        spe: Int = 80,
+        ab1: AbilityInfo? = null,
+    ) = PokemonForm(
+        formId = formId,
+        speciesId = speciesId,
+        identifier = name.lowercase(),
+        name = name,
+        nameEn = name,
+        genus = "",
+        flavorText = "",
+        formName = "Base",
+        showdownName = name,
+        isDefault = true,
+        isMega = false,
+        isRegional = false,
+        isLegendary = false,
+        isMythical = false,
+        isParadox = false,
+        type1 = t1,
+        type2 = t2,
+        hp = hp,
+        atk = atk,
+        defense = def,
+        spa = spa,
+        spd = spd,
+        spe = spe,
+        ability1 = ab1,
+        ability2 = null,
+        hiddenAbility = null,
+        spritePath = "",
+        shinyPath = "",
+    )
+
+    @Test
+    fun bronzongLevitateIsImmuneToGround() {
+        val levitate = AbilityInfo(26, "levitate", "Levitación", "Levitate", "")
+        val engine = TypeEngine(
+            game = gen5Game,
+            activeTypes = listOf(ground, steel, psychic, ghost, fire, water),
+            efficacyMap = mapOf(
+                (ground.id to steel.id) to 2.0,
+                (fire.id to steel.id) to 2.0,
+                (ghost.id to steel.id) to 0.5,
+                (ghost.id to psychic.id) to 2.0,
+            ),
+            abilityModifiers = mapOf(26 to mapOf(ground.id to 0.0)),
+        )
+        val bronzong = samplePokemon(437, 437, "Bronzong", steel, psychic, ab1 = levitate)
+        val multWithLevitate = engine.defensiveMultiplier(ground.id, steel.id, psychic.id, levitate)
+        val multNoAbility = engine.defensiveMultiplier(ground.id, steel.id, psychic.id, null)
+        assertEquals(0.0, multWithLevitate, 0.0001)
+        assertEquals(2.0, multNoAbility, 0.0001)
+        assertTrue(engine.defensiveProfile(bronzong, levitate).immunities.contains(ground))
+    }
+
+    @Test
+    fun gen1PhysicalSpecialSplitUsesType() {
+        val engine = TypeEngine(
+            game = gen1Game,
+            activeTypes = listOf(fire, ground, psychic, ghost),
+            efficacyMap = mapOf((ghost.id to psychic.id) to 0.0),
+            abilityModifiers = emptyMap(),
+        )
+        val firePunch = MoveInfo(7, "fire-punch", "Puño Fuego", "Fire Punch", "", fire, "physical", 75, 100, 15)
+        val earthquake = MoveInfo(89, "earthquake", "Terremoto", "Earthquake", "", ground, "physical", 100, 100, 10)
+        assertEquals("special", engine.effectiveMoveCategory(firePunch))
+        assertEquals("physical", engine.effectiveMoveCategory(earthquake))
+        assertEquals(0.0, engine.singleTypeMultiplier(ghost.id, psychic.id), 0.0001)
+    }
+
+    @Test
+    fun teamAnalyzerDetectsCriticalSharedWeakness() {
+        val engine = TypeEngine(
+            game = gen5Game,
+            activeTypes = listOf(ground, steel, fire, water),
+            efficacyMap = mapOf(
+                (ground.id to steel.id) to 2.0,
+                (ground.id to fire.id) to 2.0,
+                (water.id to fire.id) to 2.0,
+                (water.id to ground.id) to 2.0,
+            ),
+            abilityModifiers = emptyMap(),
+        )
+        val analyzer = TeamAnalyzer(gen5Game, engine)
+        val team = listOf(
+            TeamMember(0, samplePokemon(1, 1, "SteelA", steel, atk = 120, spe = 105)),
+            TeamMember(1, samplePokemon(2, 2, "SteelB", steel, spa = 120, spe = 70)),
+            TeamMember(2, samplePokemon(3, 3, "FireC", fire, spa = 115, spe = 100)),
+        )
+        val report = analyzer.analyze(team)
+        assertEquals(3, report.weakCounts[ground])
+        assertTrue(report.criticalAlerts.any { "Tierra" in it })
+        assertEquals("Atacante Físico Rápido", classifyRole(team[0], true))
+    }
+
+    @Test
+    fun showdownExportAndHeaderParsingWork() {
+        val levitate = AbilityInfo(26, "levitate", "Levitación", "Levitate", "")
+        val jolly = NatureInfo(13, "jolly", "Alegre", "Jolly", "spe", "spa")
+        val surf = MoveInfo(57, "surf", "Surf", "Surf", "", water, "special", 90, 100, 15)
+        val member = TeamMember(
+            slotIndex = 0,
+            pokemon = samplePokemon(503, 503, "Samurott", water, ab1 = levitate),
+            activeAbility = levitate,
+            nature = jolly,
+            moves = listOf(surf),
+            item = "Mystic Water",
+        )
+        val exported = ShowdownCodec.exportShowdown(listOf(member), hasAbilities = true)
+        assertTrue(exported.contains("Samurott @ Mystic Water"))
+        assertTrue(exported.contains("Ability: Levitate"))
+        assertTrue(exported.contains("Jolly Nature"))
+        assertTrue(exported.contains("- Surf"))
+
+        val (species, item) = ShowdownCodec.parseSpeciesHeader("Kuro (Rotom-Wash) (F) @ Leftovers")
+        assertEquals("Rotom-Wash", species)
+        assertEquals("Leftovers", item)
+    }
+
+    @Test
+    fun shinySpritePlannerNeverMatchesNormalCacheFirst() {
+        val primaryShiny = SpriteCandidatePlanner.buildPrimaryCacheKeys(
+            relativePath = "official/shiny/6.webp",
+            formId = 6,
+            speciesId = 6,
+            shiny = true,
+        )
+        assertTrue(primaryShiny.contains("official/shiny/6.webp"))
+        assertFalse("Shiny primary keys must NEVER include normal sprite!", primaryShiny.contains("official/6.webp"))
+
+        val allShinyCandidates = SpriteCandidatePlanner.buildLocalCandidates(
+            relativePath = "official/shiny/10034.webp",
+            formId = 10034,
+            speciesId = 6,
+            shiny = true,
+        )
+        val shinyFormIdx = allShinyCandidates.indexOf("official/shiny/10034.webp")
+        val shinySpeciesIdx = allShinyCandidates.indexOf("official/shiny/6.webp")
+        val normalFallbackIdx = allShinyCandidates.indexOf("official/6.webp")
+        assertTrue(shinyFormIdx >= 0 && shinySpeciesIdx > shinyFormIdx)
+        assertTrue("Normal fallback must come strictly AFTER all shiny candidates", normalFallbackIdx > shinySpeciesIdx)
+
+        val onlineShiny = SpriteCandidatePlanner.buildOnlineUrls(formId = 10196, speciesId = 6, shiny = true)
+        assertTrue(onlineShiny.first().second.contains("/official-artwork/shiny/10196.png"))
+        assertTrue(onlineShiny.all { "/shiny/" in it.second })
+    }
+
+    @Test
+    fun alternateFormCacheKeysNeverHijackedByBaseSpecies() {
+        // Exact regression test for Vulpix (37) vs Vulpix Alola (10103) Normal & Shiny:
+        val alolaNormalKeys = SpriteCandidatePlanner.buildExactFormLocalKeys(
+            relativePath = "official/10103.webp",
+            formId = 10103,
+            speciesId = 37,
+            shiny = false,
+        )
+        assertTrue(alolaNormalKeys.contains("official/10103.webp"))
+        assertFalse("Alola normal cache keys MUST NOT hit cached Base Vulpix (37)!", alolaNormalKeys.contains("official/37.webp"))
+
+        val alolaShinyKeys = SpriteCandidatePlanner.buildExactFormLocalKeys(
+            relativePath = "official/shiny/10103.webp",
+            formId = 10103,
+            speciesId = 37,
+            shiny = true,
+        )
+        assertTrue(alolaShinyKeys.contains("official/shiny/10103.webp"))
+        assertFalse("Alola shiny cache keys MUST NOT hit cached Base Vulpix Shiny (37)!", alolaShinyKeys.contains("official/shiny/37.webp"))
+        assertFalse("Alola shiny cache keys MUST NOT hit cached Base Vulpix Normal (37)!", alolaShinyKeys.contains("official/37.webp"))
+        assertFalse("Alola shiny cache keys MUST NOT hit Alola Normal (10103)!", alolaShinyKeys.contains("official/10103.webp"))
+
+        // Online URLs for Gigamax Charizard (10196) must target 10196 only, never base 6
+        val gmaxOnline = SpriteCandidatePlanner.buildExactFormOnlineUrls(formId = 10196, speciesId = 6, shiny = false)
+        assertTrue(gmaxOnline.isNotEmpty() && gmaxOnline.all { "/10196.png" in it.second })
+    }
+
+    @Test
+    fun pokemonFormCategoriesClassifyBaseMegaGmaxRegionalSpecial() {
+        val base = samplePokemon(6, 6, "Charizard", fire)
+        val mega = base.copy(formId = 10034, identifier = "charizard-mega-x", isDefault = false, isMega = true)
+        val gmax = base.copy(formId = 10196, identifier = "charizard-gmax", isDefault = false)
+        val regional = base.copy(formId = 10103, identifier = "vulpix-alola", isDefault = false, isRegional = true)
+        val special = base.copy(formId = 10008, identifier = "rotom-heat", isDefault = false)
+
+        assertEquals("base", base.formCategory)
+        assertEquals("mega", mega.formCategory)
+        assertTrue(gmax.isGmax)
+        assertEquals("gmax", gmax.formCategory)
+        assertEquals("regional", regional.formCategory)
+        assertEquals("special", special.formCategory)
+    }
+}

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=KuroDex
+Comment=Pokédex Histórica y Analizador Estratégico de Equipos
+Exec=/home/kazuki/Documentos/Programacion/KuroDex/.venv/bin/python /home/kazuki/Documentos/Programacion/KuroDex/kurodex.py
+Icon=kurodex
+Terminal=false
+Categories=Game;Utility;
+StartupWMClass=kurodex
+StartupNotify=true
