@@ -1,67 +1,103 @@
-# KuroDex
+<p align="center">
+  <img src="./assets/readme/hero.svg" width="100%" alt="KuroDex: Pokédex histórica 100% offline (Gen I–IX) y analizador de equipos para Android y Windows">
+</p>
 
-Pokédex histórica y analizador de equipos Pokémon (**Gen I–IX**) para **Android**, 100% offline.
+<p align="center">
+  <a href="https://github.com/KazuSynth/KuroDex/actions/workflows/release-desktop.yml"><img src="https://github.com/KazuSynth/KuroDex/actions/workflows/release-desktop.yml/badge.svg" alt="Estado del build de escritorio"></a>
+  <a href="https://github.com/KazuSynth/KuroDex/releases"><img src="https://img.shields.io/github/v/release/KazuSynth/KuroDex?display_name=tag&color=DC2626" alt="Último release en GitHub"></a>
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/Licencia-MIT-262B34.svg" alt="Licencia MIT"></a>
+</p>
 
-> [!NOTE]
-> Actualmente **solo está disponible la versión de Android (8.0 o superior)**. La versión de PC no está disponible.
+Pokédex histórica **100% offline** (**Gen I–IX**, 1,025 especies y 6,542 sprites WebP) y analizador de equipos Pokémon para **Android** y **Windows**.
 
-## Qué incluye
+<p align="center">
+  <img src="./assets/readme/screenshot-desktop.png" width="100%" alt="Captura real de KuroDex en modo Generación V mostrando catálogo de especies, sprites pixel art, cadena evolutiva, estadísticas base, debilidades y habilidades">
+</p>
 
-- **Pokédex por juego (Gen I–IX):** Cambia entre entregas principales (de *Rojo/Azul* a *Escarlata/Púrpura*) y consulta tipos, estadísticas, habilidades, movimientos, evoluciones y sprites fieles a cada generación.
-- **Equipos y análisis:** Arma equipos de 6 Pokémon, revisa debilidades, cobertura y sugerencias, e importa o exporta en formato **Pokémon Showdown**.
-- **Comparador:** Compara estadísticas y tipos de dos Pokémon lado a lado.
-- **Progreso (Living Dex):** Lleva el registro de tus capturas de forma independiente en cada juego.
-- **Enciclopedia:** Búsqueda rápida de movimientos, habilidades y naturalezas.
+## Por qué KuroDex
 
-## Probar la app (sin compilar)
+La mayoría de wikis y Pokédex muestran solo los datos modernos o requieren internet constante. **KuroDex cambia las reglas según el juego que estés jugando** (20 entregas principales, de *Rojo/Azul* a *Escarlata/Púrpura*, más una enciclopedia global) usando una base SQLite local:
 
-1. Descarga el archivo `.apk` más reciente desde [Releases](https://github.com/KazuSynth/KuroDex/releases).
-2. Instálalo en tu teléfono o emulador con **Android 8.0+**.
-3. No necesita conexión a internet después de instalarse.
+- **Fidelidad histórica por generación:** Tipos (ej. Clefairy *Normal* en Gen V vs. *Hada* en Gen VI), habilidades (ej. Gengar con *Levitación* hasta Gen VI), estadísticas base, movimientos, tabla de tipos, división Físico/Especial pre-Gen IV y sprites fieles a cada era.
+- **Equipos y análisis:** Arma equipos de 6 Pokémon, revisa debilidades/resistencias considerando habilidades, cobertura ofensiva, sugerencias e importa o exporta en formato [Pokémon Showdown](https://pokemonshowdown.com/).
+- **Comparador, Living Dex y Enciclopedia:** Compara dos Pokémon lado a lado, registra capturas por juego de forma independiente y busca movimientos, habilidades o naturalezas al instante.
+
+> **Qué no es:** KuroDex no es un emulador ni un simulador de combates online; está diseñado como compañero offline para tus partidas y armado de equipos.
+
+## Descargar y probar (sin compilar)
+
+Descarga el paquete más reciente desde [Releases](https://github.com/KazuSynth/KuroDex/releases):
+
+- **Android (8.0+):** Instala el archivo `.apk`.
+- **Windows (x64 portable):** Descomprime `KuroDex-Windows-x64.zip` y abre `KuroDex\KuroDex.exe`.
+
+Ambas versiones incluyen la base de datos y los sprites; no requieren conexión a internet tras descargarse.
 
 ## Compilar y probar desde el código
 
-### Requisitos
+### 1. Preparar datos y sprites (una sola vez)
 
-- **Android Studio** (o **JDK 17** + **Android SDK**)
-- **Python 3.10+** y **Git** (solo para generar la base de datos y los sprites offline)
-
-### 1. Preparar datos y sprites
+Requiere **Python 3.10+** y **Git**:
 
 ```bash
 git clone https://github.com/KazuSynth/KuroDex.git
 cd KuroDex
 pip install pillow
 
-# Crear la base de datos local (una sola vez)
+# Crear la base de datos histórica local (data/pokedex.db)
 python -m etl.build_database
 
-# Descargar sprites (rápido para probar: solo Gen V)
+# Descargar sprites: rápido para probar (solo Gen V) o completo (Gen I–IX + shiny)
 python -m etl.sync_sprites --gen 5
-# O descargar todos los sprites de Gen I–IX y shiny:
 # python -m etl.sync_sprites --full-offline
+```
 
+### 2. Windows (escritorio — Python + PySide6)
+
+```powershell
+pip install -r requirements.txt
+
+# Ejecutar directo para probar
+python kurodex.py
+
+# Compilar KuroDex.exe y generar dist\KuroDex-Windows-x64.zip
+.\packaging\build_windows.ps1
+```
+
+> También puedes generar `KuroDex-Windows-x64.zip` sin usar Windows desde **Actions → Build KuroDex Desktop (Windows & Linux) → Run workflow → `windows`**.
+
+### 3. Android (Kotlin + Jetpack Compose)
+
+Requiere **Android Studio** (o **JDK 17** + **Android SDK**):
+
+```bash
 # Copiar base de datos, sprites e íconos al proyecto Android
 python android/prepare_assets.py
 ```
 
-### 2. Ejecutar o compilar en Android
-
-- **Con Android Studio:** Abre la carpeta `android/` y pulsa **Run**.
-- **Desde terminal** *(en Windows usa `gradlew.bat` en lugar de `./gradlew`)*:
+Abre `android/` en **Android Studio** y pulsa **Run**, o usa Gradle desde terminal *(en Windows usa `gradlew.bat`)*:
 
 ```bash
 cd android
-./gradlew installDebug       # Compila e instala en un teléfono/emulador conectado
+./gradlew installDebug       # Compila e instala en teléfono o emulador conectado
 ./gradlew assembleDebug      # Solo genera el APK de prueba
-./gradlew testDebugUnitTest  # Ejecuta las pruebas unitarias
+./gradlew testDebugUnitTest  # Ejecuta las pruebas unitarias de dominio
 ```
 
 ## Estructura del repositorio
 
 ```text
 KuroDex/
-├── android/   # App Android (Kotlin + Jetpack Compose) y script de assets
-├── etl/       # Scripts en Python para construir la base de datos y sprites
-└── docs/      # Notas y recursos de diseño
+├── android/     # App Android (Kotlin + Jetpack Compose) y prepare_assets.py
+├── core/        # Lógica compartida en Python (Pokédex, tipos, equipos y Showdown)
+├── ui_desktop/  # Interfaz de escritorio en PySide6 (Windows y Linux)
+├── etl/         # Scripts para construir pokedex.db y descargar sprites desde PokéAPI
+├── packaging/   # Empaquetado PyInstaller (.exe / .zip) y copia limpia de datos
+└── tests/       # Pruebas unitarias y de interfaz (pytest)
 ```
+
+## Estado y licencia
+
+- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+** y **Windows x64**; en **Linux** puede ejecutarse desde el código fuente o compilarse con `./packaging/build_linux.sh`.
+- **Datos:** Construido con datos y sprites de [PokéAPI](https://pokeapi.co/). Proyecto independiente sin afiliación con Nintendo, Game Freak ni The Pokémon Company.
+- **Licencia:** Distribuido bajo licencia [MIT](./LICENSE).
