@@ -292,13 +292,26 @@ class AppController(QObject):
         root = get_app_root()
 
         default_db = root / "data" / "pokedex.db"
+        if not default_db.exists():
+            bundled_db = get_resource_path("data/pokedex.db")
+            if bundled_db.exists():
+                default_db = bundled_db
+
         default_sprites = root / "data" / "sprites"
+        if not default_sprites.exists():
+            bundled_sprites = get_resource_path("data/sprites")
+            if bundled_sprites.exists():
+                default_sprites = bundled_sprites
 
         saved_db = Path(str(self._settings.value("paths/db_path", str(default_db))))
         saved_sprites = Path(str(self._settings.value("paths/sprites_dir", str(default_sprites))))
 
         resolved_db = db_path if db_path is not None else (saved_db if saved_db.exists() else default_db)
-        resolved_sprites = sprites_dir if sprites_dir is not None else saved_sprites
+        resolved_sprites = (
+            sprites_dir
+            if sprites_dir is not None
+            else (saved_sprites if saved_sprites.exists() else default_sprites)
+        )
 
         self._repo = PokedexRepository(resolved_db)
         cache_mb = int(self._settings.value("performance/pixmap_cache_mb", 128))

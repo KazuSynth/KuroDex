@@ -14,11 +14,11 @@ if [[ ! -f "data/pokedex.db" ]]; then
   .venv/bin/python -m etl.build_database
 fi
 
-.venv/bin/pyinstaller --noconfirm --clean packaging/kurodex.spec
-
-if [[ -d "data/sprites" ]]; then
-  mkdir -p dist/KuroDex/data/sprites
-  cp -r data/sprites/* dist/KuroDex/data/sprites/ 2>/dev/null || true
+if [[ ! -d "data/sprites" ]]; then
+  .venv/bin/python -m etl.sync_sprites --full-offline
 fi
+
+.venv/bin/pyinstaller --noconfirm --clean packaging/kurodex.spec
+.venv/bin/python packaging/copy_runtime_data.py
 
 echo "Build Linux completado en: $ROOT_DIR/dist/KuroDex/KuroDex"

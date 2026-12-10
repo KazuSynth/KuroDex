@@ -1,22 +1,29 @@
-name: Build KuroDex Desktop (Linux & Windows)
+name: Build KuroDex Desktop (Windows & Linux)
 
 on:
   push:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Plataforma a compilar"
+        type: choice
+        default: windows
+        options:
+          - windows
+          - linux
+          - all
+
+permissions:
+  contents: write
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        include:
-          - os: ubuntu-latest
-            artifact_name: KuroDex-Linux-x86_64
-          - os: windows-latest
-            artifact_name: KuroDex-Windows-x64
-
-    runs-on: ${{ matrix.os }}
+  build-windows:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'windows'
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
 
     steps:
       - uses: actions/checkout@v4
@@ -25,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Install Python dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
@@ -33,16 +40,83 @@ jobs:
       - name: Build historical SQLite database
         run: python -m etl.build_database
 
-      - name: Run unit tests
+      - name: Sync 100% offline sprites
+        run: python -m etl.sync_sprites --full-offline
+
+      - name: Run unit & UI tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: pytest -v
 
-      - name: Package executable
-        run: pyinstaller --noconfirm --clean packaging/kurodex.spec
+      - name: Package executable with PyInstaller
+        run: |
+          pyinstaller --noconfirm --clean packaging/kurodex.spec
+          python packaging/copy_runtime_data.py
 
-      - name: Upload desktop artifact
+      - name: Verify Windows bundle & create portable ZIP
+        run: |
+          python -c "from pathlib import Path; import shutil; assert Path('dist/KuroDex/KuroDex.exe').is_file(); assert Path('dist/KuroDex/data/pokedex.db').is_file(); assert any(Path('dist/KuroDex/data/sprites').rglob('*.webp')); shutil.make_archive('dist/KuroDex-Windows-x64', 'zip', 'dist', 'KuroDex')"
+
+      - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
-          path: dist/KuroDex/
+          name: KuroDex-Windows-x64
+          path: dist/KuroDex-Windows-x64.zip
+
+      - name: Attach Windows ZIP to GitHub Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/KuroDex-Windows-x64.zip
+
+  build-linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'linux'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Linux Qt system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libdbus-1-3
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Build historical SQLite database
+        run: python -m etl.build_database
+
+      - name: Sync 100% offline sprites
+        run: python -m etl.sync_sprites --full-offline
+
+      - name: Run unit & UI tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: pytest -v
+
+      - name: Package executable with PyInstaller
+        run: |
+          pyinstaller --noconfirm --clean packaging/kurodex.spec
+          python packaging/copy_runtime_data.py
+
+      - name: Create portable Linux tar.gz
+        run: tar -czf dist/KuroDex-Linux-x86_64.tar.gz -C dist KuroDex
+
+      - name: Upload Linux artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KuroDex-Linux-x86_64
+          path: dist/KuroDex-Linux-x86_64.tar.gz
+
+      - name: Attach Linux tar.gz to GitHub Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/KuroDex-Linux-x86_64.tar.gz

@@ -14,10 +14,6 @@ datas = [
     (str(project_root / "ui_desktop" / "assets" / "chevron_down.svg"), "ui_desktop/assets"),
 ]
 
-db_file = project_root / "data" / "pokedex.db"
-if db_file.exists():
-    datas.append((str(db_file), "data"))
-
 icon_file = (
     str(project_root / "ui_desktop" / "assets" / "kurodex_icon.ico")
     if sys.platform.startswith("win")
@@ -51,7 +47,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     console=False,
     disable_windowed_traceback=False,
     icon=icon_file,
@@ -63,7 +59,7 @@ coll = COLLECT(
     a.zipfiles,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     name="KuroDex",
 )
