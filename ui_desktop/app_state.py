@@ -7,6 +7,8 @@ Online PokéAPI fallback downloads strictly into an invisible temporary OS cache
 
 from __future__ import annotations
 
+import os
+import shutil
 import sys
 import threading
 from pathlib import Path
@@ -43,6 +45,38 @@ def get_resource_path(relative_path: str) -> Path:
         if candidate.exists():
             return candidate
     return get_app_root() / relative_path
+
+
+def get_user_data_dir() -> Path:
+    """Return a standard writable user data directory for read-only bundles (AppImage / Program Files)."""
+    if sys.platform.startswith("win"):
+        base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or (Path.home() / ".local" / "share"))
+    return base / "KuroDex"
+
+
+def ensure_writable_database(db_file: Path) -> Path:
+    """Copy a read-only bundled pokedex.db (e.g. AppImage SquashFS) to writable user storage on first run."""
+    if not db_file.exists():
+        return db_file
+    in_appimage = bool(os.environ.get("APPIMAGE") or os.environ.get("APPDIR"))
+    is_writable = os.access(db_file, os.W_OK) and os.access(db_file.parent, os.W_OK)
+    if is_writable and not in_appimage:
+        return db_file
+
+    user_dir = get_user_data_dir()
+    user_dir.mkdir(parents=True, exist_ok=True)
+    user_db = user_dir / "pokedex.db"
+    if not user_db.exists() or user_db.stat().st_size == 0:
+        tmp_db = user_dir / "pokedex.db.tmp"
+        shutil.copy2(db_file, tmp_db)
+        try:
+            os.chmod(tmp_db, 0o644)
+        except OSError:
+            pass
+        tmp_db.replace(user_db)
+    return user_db
 
 
 class _SpriteFetchTask(QRunnable):
@@ -306,7 +340,16 @@ class AppController(QObject):
         saved_db = Path(str(self._settings.value("paths/db_path", str(default_db))))
         saved_sprites = Path(str(self._settings.value("paths/sprites_dir", str(default_sprites))))
 
-        resolved_db = db_path if db_path is not None else (saved_db if saved_db.exists() else default_db)
+        if db_path is not None:
+            resolved_db = db_path
+        else:
+            candidate_db = (
+                saved_db
+                if saved_db.exists() and os.access(saved_db, os.W_OK) and os.access(saved_db.parent, os.W_OK)
+                else default_db
+            )
+            resolved_db = ensure_writable_database(candidate_db)
+
         resolved_sprites = (
             sprites_dir
             if sprites_dir is not None

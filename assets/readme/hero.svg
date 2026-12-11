@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg"
      width="1200" height="360" viewBox="0 0 1200 360"
      role="img" aria-labelledby="title desc">
-  <title id="title">KuroDex — Pokédex histórica 100% offline (Gen I–IX) para Android y Windows</title>
+  <title id="title">KuroDex — Pokédex histórica 100% offline (Gen I–IX) para Android, Windows y Linux</title>
   <desc id="desc">Cabecera de KuroDex con paleta Carbono Mate y Rojo Carmesí, mostrando cobertura de 1,025 especies y 6,542 sprites offline, y una tarjeta de fidelidad histórica que compara tipos, habilidades y división Físico/Especial entre generaciones.</desc>
 
   <defs>
@@ -60,25 +60,25 @@
 
     <!-- Verified scope / platform pills -->
     <g id="platform-pills" transform="translate(0, 224)">
-      <rect x="0" y="0" width="160" height="40" rx="10" fill="#2A1417" stroke="#592026" stroke-width="1.5"/>
-      <text x="80" y="26" text-anchor="middle"
+      <rect x="0" y="0" width="156" height="40" rx="10" fill="#2A1417" stroke="#592026" stroke-width="1.5"/>
+      <text x="78" y="26" text-anchor="middle"
             font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
             font-size="18" font-weight="700" fill="#F3F4F6">
         Android 8.0+
       </text>
 
-      <rect x="172" y="0" width="194" height="40" rx="10" fill="#1A1E24" stroke="#303744" stroke-width="1.5"/>
-      <text x="269" y="26" text-anchor="middle"
+      <rect x="168" y="0" width="192" height="40" rx="10" fill="#1A1E24" stroke="#303744" stroke-width="1.5"/>
+      <text x="264" y="26" text-anchor="middle"
             font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
             font-size="18" font-weight="700" fill="#F3F4F6">
         Windows x64 / x86
       </text>
 
-      <rect x="378" y="0" width="186" height="40" rx="10" fill="#14171C" stroke="#262B34" stroke-width="1.5"/>
-      <text x="471" y="26" text-anchor="middle"
-            font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-            font-size="18" font-weight="600" fill="#9CA3AF">
-        1,025 especies
+      <rect x="372" y="0" width="184" height="40" rx="10" fill="#1A1E24" stroke="#303744" stroke-width="1.5"/>
+      <text x="464" y="26" text-anchor="middle"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
+            font-size="18" font-weight="700" fill="#F3F4F6">
+        Linux AppImage
       </text>
     </g>
   </g>
@@ -196,7 +196,7 @@
     <text x="248" y="268" text-anchor="middle"
           font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
           font-size="16" font-weight="500" fill="#9CA3AF">
-      SQLite local · 6,542 sprites WebP · Showdown
+      1,025 especies · 6,542 sprites · SQLite local
     </text>
   </g>
 </svg>

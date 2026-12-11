@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/readme/hero.svg" width="100%" alt="KuroDex: Pokédex histórica 100% offline (Gen I–IX) y analizador de equipos para Android y Windows">
+  <img src="./assets/readme/hero.svg" width="100%" alt="KuroDex: Pokédex histórica 100% offline (Gen I–IX) y analizador de equipos para Android, Windows y Linux">
 </p>
 
 <p align="center">
@@ -8,7 +8,7 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/Licencia-MIT-262B34.svg" alt="Licencia MIT"></a>
 </p>
 
-Pokédex histórica **100% offline** (**Gen I–IX**, 1,025 especies y 6,542 sprites WebP) y analizador de equipos Pokémon para **Android** y **Windows**.
+Pokédex histórica **100% offline** (**Gen I–IX**, 1,025 especies y 6,542 sprites WebP) y analizador de equipos Pokémon para **Android**, **Windows** y **Linux**.
 
 <p align="center">
   <img src="./assets/readme/screenshot-desktop.png" width="100%" alt="Captura real de KuroDex en modo Generación V mostrando catálogo de especies, sprites pixel art, cadena evolutiva, estadísticas base, debilidades y habilidades">
@@ -30,8 +30,9 @@ Descarga el paquete más reciente desde [Releases](https://github.com/KazuSynth/
 
 - **Android (8.0+):** Instala el archivo `.apk`.
 - **Windows (portable — 64 y 32 bits):** Descomprime `KuroDex-Windows-x64.zip` (64 bits) o `KuroDex-Windows-x86.zip` (32 bits) y abre `KuroDex\KuroDex.exe`.
+- **Linux (`x86_64` AppImage):** Descarga `KuroDex-Linux-x86_64.AppImage`, dale permiso de ejecución (`chmod +x KuroDex-Linux-x86_64.AppImage`) y ábrelo directamente.
 
-Ambas versiones incluyen la base de datos y los sprites; no requieren conexión a internet tras descargarse.
+Todas las versiones incluyen la base de datos y los sprites; no requieren conexión a internet tras descargarse.
 
 ## Compilar y probar desde el código
 
@@ -52,22 +53,23 @@ python -m etl.sync_sprites --gen 5
 # python -m etl.sync_sprites --full-offline
 ```
 
-### 2. Windows (escritorio — 64 bits PySide6 / 32 bits PyQt5)
+### 2. Escritorio — Windows (64/32 bits) y Linux (`.AppImage`)
 
-```powershell
-# En Python 64 bits:
+```bash
+# En 64 bits (Linux o Windows x64 — PySide6):
 pip install -r requirements.txt
-# En Python 32 bits:
+# En Windows 32 bits (PyQt5):
 # pip install -r requirements-win32.txt
 
 # Ejecutar directo para probar
 python kurodex.py
-
-# Compilar KuroDex.exe y generar dist\KuroDex-Windows-x64.zip (o x86 en Python 32 bits)
-.\packaging\build_windows.ps1
 ```
 
-> También puedes generar `KuroDex-Windows-x64.zip` o `KuroDex-Windows-x86.zip` sin usar Windows desde **Actions → Build KuroDex Desktop (Windows & Linux) → Run workflow** (`windows-x64` o `windows-x86`).
+Para generar ejecutables portables:
+
+- **Windows:** `.\packaging\build_windows.ps1` → genera `dist\KuroDex-Windows-x64.zip` (o `x86` en Python 32 bits).
+- **Linux:** `./packaging/build_appimage.sh` → genera `dist/KuroDex-Linux-x86_64.AppImage`.
+- **Sin compilar en tu equipo:** usa **Actions → Build KuroDex Desktop (Windows & Linux) → Run workflow** (`windows-x64`, `windows-x86` o `linux`).
 
 ### 3. Android (Kotlin + Jetpack Compose)
 
@@ -101,7 +103,7 @@ KuroDex/
 
 ## Estado y licencia
 
-- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+** y **Windows (x64 y x86 / 32 bits)**; en **Linux** puede ejecutarse desde el código fuente o compilarse con `./packaging/build_linux.sh`.
+- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+**, **Windows (x64 y x86 / 32 bits)** y **Linux (`x86_64` AppImage)**.
 - **Datos:** Construido con datos y sprites de [PokéAPI](https://pokeapi.co/). Proyecto independiente sin afiliación con Nintendo, Game Freak ni The Pokémon Company.
 - **Licencia:** Código fuente bajo [MIT](./LICENSE) *(el binario portable de Windows 32 bits empaqueta PyQt5 bajo GPLv3)*.
 - **Créditos / IA:** Lo normal es decir *"me apoyé en la IA para hacer esto"*; siendo honestos, **Antigravity** hizo casi todo el trabajo pesado con mi dirección, ideas y apoyo moral.

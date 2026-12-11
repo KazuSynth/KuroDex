@@ -164,17 +164,19 @@ jobs:
           pyinstaller --noconfirm --clean packaging/kurodex.spec
           python packaging/copy_runtime_data.py
 
-      - name: Create portable Linux tar.gz
-        run: tar -czf dist/KuroDex-Linux-x86_64.tar.gz -C dist KuroDex
+      - name: Build Linux AppImage
+        run: |
+          chmod +x packaging/build_appimage.sh
+          SKIP_PYINSTALLER=1 ./packaging/build_appimage.sh
 
-      - name: Upload Linux artifact
+      - name: Upload Linux AppImage artifact
         uses: actions/upload-artifact@v4
         with:
           name: KuroDex-Linux-x86_64
-          path: dist/KuroDex-Linux-x86_64.tar.gz
+          path: dist/KuroDex-Linux-x86_64.AppImage
 
-      - name: Attach Linux tar.gz to GitHub Release (tags v*)
+      - name: Attach Linux AppImage to GitHub Release (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/KuroDex-Linux-x86_64.tar.gz
+          files: dist/KuroDex-Linux-x86_64.AppImage
