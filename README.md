@@ -30,7 +30,7 @@ Descarga el paquete más reciente desde [Releases](https://github.com/KazuSynth/
 
 - **Android (8.0+):** Instala el archivo `.apk`.
 - **Windows (portable — 64 y 32 bits):** Descomprime `KuroDex-Windows-x64.zip` (64 bits) o `KuroDex-Windows-x86.zip` (32 bits) y abre `KuroDex\KuroDex.exe`.
-- **Linux (`x86_64` AppImage):** Descarga `KuroDex-Linux-x86_64.AppImage`, dale permiso de ejecución (`chmod +x KuroDex-Linux-x86_64.AppImage`) y ábrelo directamente.
+- **Linux (`x86_64` portable):** Descomprime `KuroDex-Linux-x86_64.tar.gz` (`tar -xzf KuroDex-Linux-x86_64.tar.gz`) y abre `./KuroDex/KuroDex`.
 
 Todas las versiones incluyen la base de datos y los sprites; no requieren conexión a internet tras descargarse.
 
@@ -53,7 +53,7 @@ python -m etl.sync_sprites --gen 5
 # python -m etl.sync_sprites --full-offline
 ```
 
-### 2. Escritorio — Windows (64/32 bits) y Linux (`.AppImage`)
+### 2. Escritorio — Windows (64/32 bits) y Linux
 
 ```bash
 # En 64 bits (Linux o Windows x64 — PySide6):
@@ -68,7 +68,7 @@ python kurodex.py
 Para generar ejecutables portables:
 
 - **Windows:** `.\packaging\build_windows.ps1` → genera `dist\KuroDex-Windows-x64.zip` (o `x86` en Python 32 bits).
-- **Linux:** `./packaging/build_appimage.sh` → genera `dist/KuroDex-Linux-x86_64.AppImage`.
+- **Linux:** `./packaging/build_linux.sh` (carpeta portable) o `./packaging/build_appimage.sh` (`.AppImage`).
 - **Sin compilar en tu equipo:** usa **Actions → Build KuroDex Desktop (Windows & Linux) → Run workflow** (`windows-x64`, `windows-x86` o `linux`).
 
 ### 3. Android (Kotlin + Jetpack Compose)
@@ -103,7 +103,7 @@ KuroDex/
 
 ## Estado y licencia
 
-- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+**, **Windows (x64 y x86 / 32 bits)** y **Linux (`x86_64` AppImage)**.
+- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+**, **Windows (x64 y x86 / 32 bits)** y **Linux (`x86_64` portable)**.
 - **Datos:** Construido con datos y sprites de [PokéAPI](https://pokeapi.co/). Proyecto independiente sin afiliación con Nintendo, Game Freak ni The Pokémon Company.
 - **Licencia:** Código fuente bajo [MIT](./LICENSE) *(el binario portable de Windows 32 bits empaqueta PyQt5 bajo GPLv3)*.
 - **Créditos / IA:** Lo normal es decir *"me apoyé en la IA para hacer esto"*; siendo honestos, **Antigravity** hizo casi todo el trabajo pesado con mi dirección, ideas y apoyo moral.
