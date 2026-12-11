@@ -104,3 +104,4 @@ KuroDex/
 - **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+** y **Windows (x64 y x86 / 32 bits)**; en **Linux** puede ejecutarse desde el código fuente o compilarse con `./packaging/build_linux.sh`.
 - **Datos:** Construido con datos y sprites de [PokéAPI](https://pokeapi.co/). Proyecto independiente sin afiliación con Nintendo, Game Freak ni The Pokémon Company.
 - **Licencia:** Código fuente bajo [MIT](./LICENSE) *(el binario portable de Windows 32 bits empaqueta PyQt5 bajo GPLv3)*.
+- **Créditos / IA:** Lo normal es decir *"me apoyé en la IA para hacer esto"*; siendo honestos, **Antigravity** hizo casi todo el trabajo pesado con mi dirección, ideas y apoyo moral.
