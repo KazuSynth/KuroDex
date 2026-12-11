@@ -29,7 +29,7 @@ La mayoría de wikis y Pokédex muestran solo los datos modernos o requieren int
 Descarga el paquete más reciente desde [Releases](https://github.com/KazuSynth/KuroDex/releases):
 
 - **Android (8.0+):** Instala el archivo `.apk`.
-- **Windows (x64 portable):** Descomprime `KuroDex-Windows-x64.zip` y abre `KuroDex\KuroDex.exe`.
+- **Windows (portable — 64 y 32 bits):** Descomprime `KuroDex-Windows-x64.zip` (64 bits) o `KuroDex-Windows-x86.zip` (32 bits) y abre `KuroDex\KuroDex.exe`.
 
 Ambas versiones incluyen la base de datos y los sprites; no requieren conexión a internet tras descargarse.
 
@@ -52,19 +52,22 @@ python -m etl.sync_sprites --gen 5
 # python -m etl.sync_sprites --full-offline
 ```
 
-### 2. Windows (escritorio — Python + PySide6)
+### 2. Windows (escritorio — 64 bits PySide6 / 32 bits PyQt5)
 
 ```powershell
+# En Python 64 bits:
 pip install -r requirements.txt
+# En Python 32 bits:
+# pip install -r requirements-win32.txt
 
 # Ejecutar directo para probar
 python kurodex.py
 
-# Compilar KuroDex.exe y generar dist\KuroDex-Windows-x64.zip
+# Compilar KuroDex.exe y generar dist\KuroDex-Windows-x64.zip (o x86 en Python 32 bits)
 .\packaging\build_windows.ps1
 ```
 
-> También puedes generar `KuroDex-Windows-x64.zip` sin usar Windows desde **Actions → Build KuroDex Desktop (Windows & Linux) → Run workflow → `windows`**.
+> También puedes generar `KuroDex-Windows-x64.zip` o `KuroDex-Windows-x86.zip` sin usar Windows desde **Actions → Build KuroDex Desktop (Windows & Linux) → Run workflow** (`windows-x64` o `windows-x86`).
 
 ### 3. Android (Kotlin + Jetpack Compose)
 
@@ -98,6 +101,6 @@ KuroDex/
 
 ## Estado y licencia
 
-- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+** y **Windows x64**; en **Linux** puede ejecutarse desde el código fuente o compilarse con `./packaging/build_linux.sh`.
+- **Estado:** En desarrollo activo (**v1.1.x**). Binarios disponibles para **Android 8.0+** y **Windows (x64 y x86 / 32 bits)**; en **Linux** puede ejecutarse desde el código fuente o compilarse con `./packaging/build_linux.sh`.
 - **Datos:** Construido con datos y sprites de [PokéAPI](https://pokeapi.co/). Proyecto independiente sin afiliación con Nintendo, Game Freak ni The Pokémon Company.
-- **Licencia:** Distribuido bajo licencia [MIT](./LICENSE).
+- **Licencia:** Código fuente bajo [MIT](./LICENSE) *(el binario portable de Windows 32 bits empaqueta PyQt5 bajo GPLv3)*.
