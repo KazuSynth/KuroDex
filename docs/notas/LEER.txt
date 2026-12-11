@@ -1,1 +1,0 @@
--1 mueve todos los archivos a una carpeta llamada docs y en esta vas a organizar toda la informacion que te deje para el proyecto como los pdf y jpng
