@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import QSize, Qt, QTimer, Signal
+from ui_desktop.qt_compat import QIcon
+from ui_desktop.qt_compat import (
     QBoxLayout,
     QDialog,
     QFrame,
@@ -59,7 +59,7 @@ class _CompareColumn(QFrame):
         self._pokemon_pick_btn = QPushButton("Seleccionar Pokémon...  ▾")
         self._pokemon_pick_btn.setIconSize(QSize(28, 28))
         self._pokemon_pick_btn.setMinimumHeight(38)
-        self._pokemon_pick_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._pokemon_pick_btn.setCursor(Qt.PointingHandCursor)
         self._pokemon_pick_btn.setStyleSheet(
             "QPushButton { text-align: left; padding: 4px 12px; font-weight: 600; "
             "background-color: #1a1e24; border: 1px solid #303744; border-radius: 8px; }"
@@ -90,7 +90,7 @@ class _CompareColumn(QFrame):
         top_info.setSpacing(12)
         self._sprite_lbl = QLabel()
         self._sprite_lbl.setFixedSize(96, 96)
-        self._sprite_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._sprite_lbl.setAlignment(Qt.AlignCenter)
         top_info.addWidget(self._sprite_lbl)
 
         meta_col = QVBoxLayout()
@@ -102,7 +102,7 @@ class _CompareColumn(QFrame):
         self._genus_lbl.setProperty("role", "muted")
         self._types_lay = QHBoxLayout()
         self._types_lay.setSpacing(6)
-        self._types_lay.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        self._types_lay.setAlignment(Qt.AlignLeft)
         meta_col.addWidget(self._name_lbl)
         meta_col.addWidget(self._genus_lbl)
         meta_col.addLayout(self._types_lay)
@@ -126,7 +126,7 @@ class _CompareColumn(QFrame):
 
         self._total_lbl = QLabel("Total: 0")
         self._total_lbl.setProperty("role", "totalBadge")
-        lay.addWidget(self._total_lbl, alignment=Qt.AlignmentFlag.AlignRight)
+        lay.addWidget(self._total_lbl, alignment=Qt.AlignRight)
 
         # Weaknesses & Resistances
         weak_box = QFrame()
@@ -238,7 +238,7 @@ class _CompareColumn(QFrame):
             generation_id=self._ctrl.active_game.generation_id,
             title="Seleccionar Pokémon para comparar",
         )
-        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_pokemon is not None:
+        if dlg.exec() == QDialog.Accepted and dlg.selected_pokemon is not None:
             mon = dlg.selected_pokemon
             self.set_species_id(mon.species_id, form_id=mon.form_id)
 
@@ -454,16 +454,16 @@ class CompareView(QWidget):
         top_bar.addStretch()
 
         swap_btn = QPushButton("Intercambiar")
-        swap_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        swap_btn.setCursor(Qt.PointingHandCursor)
         swap_btn.clicked.connect(self._swap_sides)
         top_bar.addWidget(swap_btn)
         outer.addLayout(top_bar)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._body = QWidget()
-        self._body_lay = QBoxLayout(QBoxLayout.Direction.LeftToRight, self._body)
+        self._body_lay = QBoxLayout(QBoxLayout.LeftToRight, self._body)
         self._body_lay.setContentsMargins(0, 0, 0, 0)
         self._body_lay.setSpacing(14)
 
@@ -480,7 +480,7 @@ class CompareView(QWidget):
 
         dtitle = QLabel("Diferencias (A vs B)")
         dtitle.setProperty("role", "sectionTitle")
-        dtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        dtitle.setAlignment(Qt.AlignCenter)
         dl.addWidget(dtitle)
 
         self._delta_labels: dict[str, QLabel] = {}
@@ -492,7 +492,7 @@ class CompareView(QWidget):
             k_lbl = QLabel(key)
             k_lbl.setProperty("role", "muted")
             v_lbl = QLabel("0")
-            v_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            v_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
             f = v_lbl.font()
             f.setBold(True)
             v_lbl.setFont(f)
@@ -503,7 +503,7 @@ class CompareView(QWidget):
 
         self._verdict_lbl = QLabel("")
         self._verdict_lbl.setWordWrap(True)
-        self._verdict_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._verdict_lbl.setAlignment(Qt.AlignCenter)
         self._verdict_lbl.setProperty("role", "muted")
         dl.addWidget(self._verdict_lbl)
         dl.addStretch()
@@ -523,11 +523,11 @@ class CompareView(QWidget):
 
     def set_compact_mode(self, compact: bool) -> None:
         if compact:
-            self._body_lay.setDirection(QBoxLayout.Direction.TopToBottom)
+            self._body_lay.setDirection(QBoxLayout.TopToBottom)
             self._delta_panel.setMinimumWidth(0)
             self._delta_panel.setMaximumWidth(16777215)
         else:
-            self._body_lay.setDirection(QBoxLayout.Direction.LeftToRight)
+            self._body_lay.setDirection(QBoxLayout.LeftToRight)
             self._delta_panel.setFixedWidth(232)
 
     def _on_game_changed(self, _game: GameContext) -> None:

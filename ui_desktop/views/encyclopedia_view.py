@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import Qt
+from ui_desktop.qt_compat import QColor
+from ui_desktop.qt_compat import (
     QAbstractItemView,
     QComboBox,
     QFrame,
@@ -85,13 +85,13 @@ class EncyclopediaView(QWidget):
         self._moves_table = QTableWidget(0, 6)
         self._moves_table.setHorizontalHeaderLabels(["Movimiento", "Tipo", "Categoría", "Potencia", "Precisión", "PP"])
         self._moves_table.verticalHeader().setVisible(False)
-        self._moves_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._moves_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._moves_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self._moves_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._moves_table.setAlternatingRowColors(True)
         mh = self._moves_table.horizontalHeader()
-        mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        mh.setSectionResizeMode(0, QHeaderView.Stretch)
         for col in range(1, 6):
-            mh.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+            mh.setSectionResizeMode(col, QHeaderView.ResizeToContents)
         self._moves_table.itemSelectionChanged.connect(self._on_move_selected)
         lay.addWidget(self._moves_table, stretch=1)
 
@@ -124,12 +124,12 @@ class EncyclopediaView(QWidget):
         self._ab_table = QTableWidget(0, 2)
         self._ab_table.setHorizontalHeaderLabels(["Habilidad", "Descripción"])
         self._ab_table.verticalHeader().setVisible(False)
-        self._ab_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._ab_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._ab_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self._ab_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._ab_table.setAlternatingRowColors(True)
         ah = self._ab_table.horizontalHeader()
-        ah.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        ah.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        ah.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        ah.setSectionResizeMode(1, QHeaderView.Stretch)
         self._ab_table.itemSelectionChanged.connect(self._on_ability_selected)
         lay.addWidget(self._ab_table, stretch=1)
 
@@ -152,11 +152,11 @@ class EncyclopediaView(QWidget):
         self._natures_table = QTableWidget(0, 4)
         self._natures_table.setHorizontalHeaderLabels(["Naturaleza", "Inglés (Showdown)", "Sube (+10%)", "Baja (−10%)"])
         self._natures_table.verticalHeader().setVisible(False)
-        self._natures_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._natures_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._natures_table.setAlternatingRowColors(True)
         nh = self._natures_table.horizontalHeader()
         for col in range(4):
-            nh.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
+            nh.setSectionResizeMode(col, QHeaderView.Stretch)
         lay.addWidget(self._natures_table)
         return w
 
@@ -189,7 +189,7 @@ class EncyclopediaView(QWidget):
         self._moves_table.setRowCount(len(self._moves))
         for r, mv in enumerate(self._moves):
             n_it = QTableWidgetItem(mv.name)
-            n_it.setData(Qt.ItemDataRole.UserRole, mv)
+            n_it.setData(Qt.UserRole, mv)
             t_it = QTableWidgetItem(mv.type_info.name)
             t_it.setForeground(QColor(mv.type_info.color_hex))
             self._moves_table.setItem(r, 0, n_it)
@@ -203,7 +203,7 @@ class EncyclopediaView(QWidget):
         rows = self._moves_table.selectionModel().selectedRows()
         if not rows:
             return
-        mv: MoveInfo | None = self._moves_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
+        mv: MoveInfo | None = self._moves_table.item(rows[0].row(), 0).data(Qt.UserRole)
         if mv is None:
             return
         self._move_desc_lbl.setText(f"{mv.name} ({mv.name_en}): {mv.description or 'Sin descripción.'}")
@@ -224,7 +224,7 @@ class EncyclopediaView(QWidget):
         self._ab_table.setRowCount(len(self._abilities))
         for r, ab in enumerate(self._abilities):
             n_it = QTableWidgetItem(ab.name)
-            n_it.setData(Qt.ItemDataRole.UserRole, ab)
+            n_it.setData(Qt.UserRole, ab)
             self._ab_table.setItem(r, 0, n_it)
             self._ab_table.setItem(r, 1, QTableWidgetItem(ab.description))
 
@@ -232,7 +232,7 @@ class EncyclopediaView(QWidget):
         rows = self._ab_table.selectionModel().selectedRows()
         if not rows:
             return
-        ab: AbilityInfo | None = self._ab_table.item(rows[0].row(), 0).data(Qt.ItemDataRole.UserRole)
+        ab: AbilityInfo | None = self._ab_table.item(rows[0].row(), 0).data(Qt.UserRole)
         if ab is None:
             return
         holders = self._ctrl.repo.get_pokemon_with_ability(ab.id, self._ctrl.active_game.id)

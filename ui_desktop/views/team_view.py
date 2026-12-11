@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import Qt, Signal
+from ui_desktop.qt_compat import QColor
+from ui_desktop.qt_compat import (
     QAbstractItemView,
     QCheckBox,
     QComboBox,
@@ -127,9 +127,9 @@ class _TeamSlotCard(QFrame):
         # Empty State
         self._empty_box = QWidget()
         el = QVBoxLayout(self._empty_box)
-        el.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        el.setAlignment(Qt.AlignCenter)
         add_btn = QPushButton(f"+ Ranura {slot_index + 1}\nAñadir Pokémon")
-        add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        add_btn.setCursor(Qt.PointingHandCursor)
         add_btn.setMinimumHeight(74)
         add_btn.clicked.connect(lambda: self.pick_requested.emit(self._slot_index))
         el.addWidget(add_btn)
@@ -145,7 +145,7 @@ class _TeamSlotCard(QFrame):
         top.setSpacing(8)
         self._sprite_lbl = QLabel()
         self._sprite_lbl.setFixedSize(48, 48)
-        self._sprite_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._sprite_lbl.setAlignment(Qt.AlignCenter)
         top.addWidget(self._sprite_lbl)
 
         title_col = QVBoxLayout()
@@ -167,9 +167,9 @@ class _TeamSlotCard(QFrame):
         rem_btn.setFixedSize(28, 28)
         rem_btn.setStyleSheet("padding: 0px; font-size: 16px; font-weight: 700; color: #f87171;")
         rem_btn.setToolTip("Quitar de esta ranura")
-        rem_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        rem_btn.setCursor(Qt.PointingHandCursor)
         rem_btn.clicked.connect(lambda: self.remove_requested.emit(self._slot_index))
-        top.addWidget(rem_btn, alignment=Qt.AlignmentFlag.AlignTop)
+        top.addWidget(rem_btn, alignment=Qt.AlignTop)
         fl.addLayout(top)
 
         # Ability & Nature row
@@ -426,7 +426,7 @@ class TeamView(QWidget):
         # Tab 1: Defensive Matrix
         self._matrix_table = QTableWidget(0, 4)
         self._matrix_table.verticalHeader().setVisible(False)
-        self._matrix_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._matrix_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._matrix_table.setAlternatingRowColors(True)
         self._matrix_table.setMinimumHeight(340)
         self._analysis_tabs.addTab(self._matrix_table, "Matriz Defensiva (Habilidades)")
@@ -459,13 +459,13 @@ class TeamView(QWidget):
         self._speed_table = QTableWidget(0, 4)
         self._speed_table.setHorizontalHeaderLabels(["Pokémon", "Vel. Base", "Vel. Efectiva", "Referencia"])
         self._speed_table.verticalHeader().setVisible(False)
-        self._speed_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self._speed_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._speed_table.setAlternatingRowColors(True)
         sh = self._speed_table.horizontalHeader()
-        sh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        sh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        sh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        sh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        sh.setSectionResizeMode(0, QHeaderView.Stretch)
+        sh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        sh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        sh.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         self._analysis_tabs.addTab(self._speed_table, "Verificador de Velocidad (Speed Tiers)")
 
         # Tab 4: Smart Recommender
@@ -575,7 +575,7 @@ class TeamView(QWidget):
             sprites=self._ctrl.sprites,
             generation_id=self._ctrl.active_game.generation_id,
         )
-        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.selected_pokemon is not None:
+        if dlg.exec() == QDialog.Accepted and dlg.selected_pokemon is not None:
             mon = dlg.selected_pokemon
             hydrated = self._ctrl.repo.build_team_member_from_tracker(
                 mon.form_id,
@@ -686,7 +686,7 @@ class TeamView(QWidget):
         game = self._ctrl.active_game
         exported = export_showdown(self._active_members(), has_abilities=game.has_abilities)
         dlg = _ShowdownDialog(exported, self)
-        if dlg.exec() == QDialog.DialogCode.Accepted and dlg.imported_text is not None:
+        if dlg.exec() == QDialog.Accepted and dlg.imported_text is not None:
             parsed, warnings = import_showdown(dlg.imported_text, self._ctrl.repo, game.id)
             for idx in range(6):
                 member = parsed[idx] if idx < len(parsed) else None
@@ -756,9 +756,9 @@ class TeamView(QWidget):
         self._matrix_table.setRowCount(len(report.active_types))
 
         mh = self._matrix_table.horizontalHeader()
-        mh.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        mh.setSectionResizeMode(0, QHeaderView.ResizeToContents)
         for col in range(1, len(headers)):
-            mh.setSectionResizeMode(col, QHeaderView.ResizeMode.Stretch)
+            mh.setSectionResizeMode(col, QHeaderView.Stretch)
 
         for r, atk_type in enumerate(report.active_types):
             t_item = QTableWidgetItem(atk_type.name)
@@ -780,7 +780,7 @@ class TeamView(QWidget):
                 else:
                     txt, fg, bg = "1x", "#6b7280", None
                 cell = QTableWidgetItem(txt)
-                cell.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                cell.setTextAlignment(Qt.AlignCenter)
                 cell.setForeground(QColor(fg))
                 if bg:
                     cell.setBackground(QColor(bg))
@@ -797,7 +797,7 @@ class TeamView(QWidget):
                 (2, i_cnt, "#60a5fa" if i_cnt > 0 else "#6b7280"),
             ):
                 it = QTableWidgetItem(str(val))
-                it.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
+                it.setTextAlignment(Qt.AlignCenter)
                 it.setForeground(QColor(col_hex))
                 self._matrix_table.setItem(r, base_col + offset, it)
 
@@ -908,7 +908,7 @@ class TeamView(QWidget):
 
             add_btn = QPushButton("+ Añadir")
             add_btn.setProperty("variant", "primary")
-            add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            add_btn.setCursor(Qt.PointingHandCursor)
             add_btn.clicked.connect(
                 lambda _c=False, p=rec.pokemon, ab=rec.suggested_ability: self.add_pokemon_to_next_slot(p, ab)
             )

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QModelIndex, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import QModelIndex, QSize, Qt, QTimer, Signal
+from ui_desktop.qt_compat import QColor
+from ui_desktop.qt_compat import (
     QAbstractItemView,
     QButtonGroup,
     QFrame,
@@ -90,11 +90,11 @@ class PokemonDetailPanel(QFrame):
 
         # ---- Compact-Mode Back Bar (visible ONLY in split-screen tiling WM) ----
         self._back_btn = QPushButton("← Volver al catálogo")
-        self._back_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._back_btn.setCursor(Qt.PointingHandCursor)
         self._back_btn.setToolTip("Regresar a la lista de Pokémon (Esc)")
         self._back_btn.clicked.connect(self.back_requested.emit)
         self._back_btn.hide()
-        root.addWidget(self._back_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        root.addWidget(self._back_btn, alignment=Qt.AlignLeft)
 
         # ---- Sticky Header: Name + Category + Controls ----
         top_title = QHBoxLayout()
@@ -115,9 +115,9 @@ class PokemonDetailPanel(QFrame):
         self._shiny_btn.setCheckable(True)
         self._shiny_btn.setProperty("variant", "togglePill")
         self._shiny_btn.setToolTip("Alternar forma Normal / Variocolor (Atajo: S)")
-        self._shiny_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._shiny_btn.setCursor(Qt.PointingHandCursor)
         self._shiny_btn.toggled.connect(self._on_shiny_toggled)
-        top_title.addWidget(self._shiny_btn, alignment=Qt.AlignmentFlag.AlignTop)
+        top_title.addWidget(self._shiny_btn, alignment=Qt.AlignTop)
         root.addLayout(top_title)
 
         # Controls Row: 1-click Form Pills (2-8 forms, zero Wayland popup issues!)
@@ -129,7 +129,7 @@ class PokemonDetailPanel(QFrame):
         self._single_form_lbl = QLabel("")
         self._single_form_lbl.setProperty("role", "pillCounter")
         self._single_form_lbl.hide()
-        root.addWidget(self._single_form_lbl, alignment=Qt.AlignmentFlag.AlignLeft)
+        root.addWidget(self._single_form_lbl, alignment=Qt.AlignLeft)
 
         variant_row = QHBoxLayout()
         variant_row.setSpacing(8)
@@ -156,7 +156,7 @@ class PokemonDetailPanel(QFrame):
         # ---- Smooth Scrollable Detail Body ----
         body_scroll = QScrollArea()
         body_scroll.setWidgetResizable(True)
-        body_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._body_widget = QWidget()
         self._body_widget.setMaximumWidth(428)
         body = QVBoxLayout(self._body_widget)
@@ -168,18 +168,18 @@ class PokemonDetailPanel(QFrame):
         stats_row.setSpacing(14)
 
         left_col = QVBoxLayout()
-        left_col.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        left_col.setAlignment(Qt.AlignCenter)
         left_col.setSpacing(6)
         self._sprite_lbl = QLabel()
         self._sprite_lbl.setFixedSize(116, 116)
-        self._sprite_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        left_col.addWidget(self._sprite_lbl, alignment=Qt.AlignmentFlag.AlignCenter)
+        self._sprite_lbl.setAlignment(Qt.AlignCenter)
+        left_col.addWidget(self._sprite_lbl, alignment=Qt.AlignCenter)
 
         self._type_box = QWidget()
         self._type_row = QHBoxLayout(self._type_box)
         self._type_row.setContentsMargins(0, 0, 0, 0)
         self._type_row.setSpacing(6)
-        self._type_row.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._type_row.setAlignment(Qt.AlignCenter)
         left_col.addWidget(self._type_box)
         stats_row.addLayout(left_col)
 
@@ -201,7 +201,7 @@ class PokemonDetailPanel(QFrame):
         body.addLayout(stats_row)
 
         div1 = QFrame()
-        div1.setFrameShape(QFrame.Shape.HLine)
+        div1.setFrameShape(QFrame.HLine)
         div1.setStyleSheet("background-color: #262b34; max-height: 1px;")
         body.addWidget(div1)
 
@@ -277,23 +277,23 @@ class PokemonDetailPanel(QFrame):
         self._moves_table = QTableWidget(0, 6)
         self._moves_table.setHorizontalHeaderLabels(["Nv.", "Movimiento", "Tipo", "Cat.", "Pot.", "Prec."])
         self._moves_table.verticalHeader().setVisible(False)
-        self._moves_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._moves_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._moves_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self._moves_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._moves_table.setAlternatingRowColors(True)
         self._moves_table.setSortingEnabled(True)
         self._moves_table.setMinimumHeight(210)
         self._moves_table.setMinimumWidth(0)
         mh = self._moves_table.horizontalHeader()
-        mh.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
+        mh.setSectionResizeMode(0, QHeaderView.Fixed)
         self._moves_table.setColumnWidth(0, 42)
-        mh.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        mh.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        mh.setSectionResizeMode(1, QHeaderView.Stretch)
+        mh.setSectionResizeMode(2, QHeaderView.Fixed)
         self._moves_table.setColumnWidth(2, 60)
-        mh.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        mh.setSectionResizeMode(3, QHeaderView.Fixed)
         self._moves_table.setColumnWidth(3, 58)
-        mh.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
+        mh.setSectionResizeMode(4, QHeaderView.Fixed)
         self._moves_table.setColumnWidth(4, 38)
-        mh.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
+        mh.setSectionResizeMode(5, QHeaderView.Fixed)
         self._moves_table.setColumnWidth(5, 46)
         moves_lay.addWidget(self._moves_table, stretch=1)
         self._tabs.addTab(moves_tab, "Movimientos")
@@ -305,15 +305,15 @@ class PokemonDetailPanel(QFrame):
         self._enc_table = QTableWidget(0, 4)
         self._enc_table.setHorizontalHeaderLabels(["Ubicación", "Método", "Nivel", "Prob."])
         self._enc_table.verticalHeader().setVisible(False)
-        self._enc_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self._enc_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self._enc_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self._enc_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self._enc_table.setAlternatingRowColors(True)
         self._enc_table.setMinimumHeight(210)
         eh = self._enc_table.horizontalHeader()
-        eh.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        eh.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        eh.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        eh.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
+        eh.setSectionResizeMode(0, QHeaderView.Stretch)
+        eh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        eh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        eh.setSectionResizeMode(3, QHeaderView.ResizeToContents)
         loc_lay.addWidget(self._enc_table)
         self._tabs.addTab(loc_tab, "Ubicaciones")
 
@@ -368,7 +368,7 @@ class PokemonDetailPanel(QFrame):
 
         bio_lay.addWidget(self._nick_input)
         bio_lay.addWidget(self._notes_input)
-        bio_lay.addWidget(save_notes_btn, alignment=Qt.AlignmentFlag.AlignRight)
+        bio_lay.addWidget(save_notes_btn, alignment=Qt.AlignRight)
         bio_lay.addStretch()
         self._tabs.addTab(bio_widget, "Biología")
 
@@ -382,13 +382,13 @@ class PokemonDetailPanel(QFrame):
 
         self._caught_btn = QPushButton("Capturado (Living Dex)")
         self._caught_btn.setIcon(make_svg_icon("check", "#9ca3af", 16))
-        self._caught_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._caught_btn.setCursor(Qt.PointingHandCursor)
         self._caught_btn.clicked.connect(self._on_caught_clicked)
         action_row.addWidget(self._caught_btn, stretch=1)
 
         self._add_team_btn = QPushButton("+ Añadir al Equipo")
         self._add_team_btn.setProperty("variant", "primary")
-        self._add_team_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._add_team_btn.setCursor(Qt.PointingHandCursor)
         self._add_team_btn.clicked.connect(self._on_add_team_clicked)
         action_row.addWidget(self._add_team_btn, stretch=1)
 
@@ -655,7 +655,7 @@ class PokemonDetailPanel(QFrame):
         if not self._detail_game.has_abilities:
             lbl = QLabel(f"Las habilidades no existen en Gen {self._detail_game.roman_generation}")
             lbl.setProperty("role", "muted")
-            lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lbl.setAlignment(Qt.AlignCenter)
             self._ability_desc_lay.addWidget(lbl)
             self._ability_desc_frame.show()
             return
@@ -753,7 +753,7 @@ class PokemonDetailPanel(QFrame):
                 r, 5, _NumericTableItem(f"{mv.accuracy}%" if mv.accuracy else "—", mv.accuracy or 0)
             )
         self._moves_table.setSortingEnabled(True)
-        self._moves_table.sortItems(0, Qt.SortOrder.AscendingOrder)
+        self._moves_table.sortItems(0, Qt.AscendingOrder)
 
     def _sync_form_selector(self, pokemon: PokemonForm, game: GameContext) -> None:
         forms = self._forms_for_species
@@ -805,7 +805,7 @@ class PokemonDetailPanel(QFrame):
             for form in forms:
                 is_sel = form.form_id == pokemon.form_id
                 btn = QPushButton(form.form_name)
-                btn.setCursor(Qt.CursorShape.PointingHandCursor)
+                btn.setCursor(Qt.PointingHandCursor)
                 if is_sel:
                     btn.setStyleSheet(
                         "QPushButton { background-color: #dc2626; border: 1px solid #ef4444; "
@@ -964,7 +964,7 @@ class PokedexView(QWidget):
         self._scope_btn.setCheckable(True)
         self._scope_btn.setChecked(False)
         self._scope_btn.setToolTip("Alternar entre Pokédex Regional y todas las especies hasta esta generación")
-        self._scope_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._scope_btn.setCursor(Qt.PointingHandCursor)
         self._scope_btn.toggled.connect(self._on_scope_toggled)
         head_row.addWidget(self._scope_btn)
 
@@ -995,13 +995,13 @@ class PokedexView(QWidget):
         self._list_view.setObjectName("catalogList")
         self._list_view.setModel(self._model)
         self._list_view.setItemDelegate(self._delegate)
-        self._list_view.setViewMode(QListView.ViewMode.IconMode)
-        self._list_view.setResizeMode(QListView.ResizeMode.Adjust)
-        self._list_view.setMovement(QListView.Movement.Static)
+        self._list_view.setViewMode(QListView.IconMode)
+        self._list_view.setResizeMode(QListView.Adjust)
+        self._list_view.setMovement(QListView.Static)
         self._list_view.setUniformItemSizes(True)
         self._list_view.setSpacing(2)
         self._list_view.setWrapping(True)
-        self._list_view.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._list_view.setSelectionMode(QAbstractItemView.SingleSelection)
         self._list_view.setMouseTracking(True)
         self._list_view.selectionModel().currentChanged.connect(self._on_current_changed)
         self._list_view.clicked.connect(self._on_card_clicked)
@@ -1143,7 +1143,7 @@ class PokedexView(QWidget):
         all_btn.setCheckable(True)
         all_btn.setChecked(self._filter_type1 is None)
         all_btn.setProperty("variant", "chip")
-        all_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        all_btn.setCursor(Qt.PointingHandCursor)
         all_btn.clicked.connect(lambda: self._on_quick_type_clicked(None))
         self._type_tab_group.addButton(all_btn)
         self._type_tabs_lay.addWidget(all_btn)
@@ -1158,7 +1158,7 @@ class PokedexView(QWidget):
             btn.setCheckable(True)
             btn.setChecked(self._filter_type1 == t.id)
             btn.setProperty("variant", "chip")
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
+            btn.setCursor(Qt.PointingHandCursor)
             tid = t.id
             btn.clicked.connect(lambda _c=False, type_id=tid: self._on_quick_type_clicked(type_id))
             self._type_tab_group.addButton(btn)

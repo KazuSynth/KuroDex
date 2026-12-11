@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QWheelEvent
-from PySide6.QtWidgets import QComboBox, QCompleter, QFrame, QLabel, QScrollArea, QSpinBox, QVBoxLayout
+from ui_desktop.qt_compat import Qt, Signal
+from ui_desktop.qt_compat import QWheelEvent
+from ui_desktop.qt_compat import QComboBox, QCompleter, QFrame, QLabel, QScrollArea, QSpinBox, QVBoxLayout
 
 
 class NoWheelComboBox(QComboBox):
@@ -12,9 +12,9 @@ class NoWheelComboBox(QComboBox):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setMaxVisibleItems(12)
-        self.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.setMinimumContentsLength(8)
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
@@ -26,7 +26,7 @@ class NoWheelSpinBox(QSpinBox):
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocusPolicy(Qt.StrongFocus)
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         event.ignore()
@@ -38,7 +38,7 @@ class SearchableComboBox(NoWheelComboBox):
     def __init__(self, placeholder: str = "Buscar...", parent=None) -> None:
         super().__init__(parent)
         self.setEditable(True)
-        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.setInsertPolicy(QComboBox.NoInsert)
         self.setDuplicatesEnabled(False)
 
         line_edit = self.lineEdit()
@@ -47,9 +47,9 @@ class SearchableComboBox(NoWheelComboBox):
             line_edit.setClearButtonEnabled(False)
 
         completer = QCompleter(self.model(), self)
-        completer.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
-        completer.setFilterMode(Qt.MatchFlag.MatchContains)
-        completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+        completer.setCaseSensitivity(Qt.CaseInsensitive)
+        completer.setFilterMode(Qt.MatchContains)
+        completer.setCompletionMode(QCompleter.PopupCompletion)
         completer.popup().setObjectName("completerPopup")
         completer.activated[str].connect(self._on_completer_activated)
         self.setCompleter(completer)
@@ -65,7 +65,7 @@ class SearchableComboBox(NoWheelComboBox):
         self._reset_cursor_start()
 
     def _on_completer_activated(self, text: str) -> None:
-        idx = self.findText(text, Qt.MatchFlag.MatchFixedString)
+        idx = self.findText(text, Qt.MatchFixedString)
         if idx >= 0:
             self.setCurrentIndex(idx)
 
@@ -73,11 +73,11 @@ class SearchableComboBox(NoWheelComboBox):
         # If the user typed partial text without picking, match or restore valid item
         if self.count() > 0:
             typed = self.currentText().strip()
-            exact = self.findText(typed, Qt.MatchFlag.MatchFixedString)
+            exact = self.findText(typed, Qt.MatchFixedString)
             if exact >= 0:
                 self.setCurrentIndex(exact)
             else:
-                contains = self.findText(typed, Qt.MatchFlag.MatchContains)
+                contains = self.findText(typed, Qt.MatchContains)
                 if contains >= 0 and typed:
                     self.setCurrentIndex(contains)
                 else:
@@ -92,8 +92,8 @@ class HorizontalScrollArea(QScrollArea):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.setWidgetResizable(True)
-        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
 
     def wheelEvent(self, event: QWheelEvent) -> None:  # noqa: N802
         hbar = self.horizontalScrollBar()
@@ -116,7 +116,7 @@ class ClickableAbilityCard(QFrame):
     def __init__(self, ability, *, is_hidden: bool, selected: bool, parent=None) -> None:
         super().__init__(parent)
         self._ability = ability
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCursor(Qt.PointingHandCursor)
 
         if selected:
             self.setStyleSheet(
@@ -150,6 +150,6 @@ class ClickableAbilityCard(QFrame):
         lay.addWidget(desc_lbl)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.LeftButton:
             self.clicked.emit(self._ability)
         super().mouseReleaseEvent(event)

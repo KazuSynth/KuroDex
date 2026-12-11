@@ -5,9 +5,9 @@ from __future__ import annotations
 import os
 import sys
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPixmap, QShortcut
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import QSize, Qt, QTimer
+from ui_desktop.qt_compat import QColor, QIcon, QKeySequence, QPainter, QPainterPath, QPalette, QPixmap, QShortcut
+from ui_desktop.qt_compat import (
     QApplication,
     QButtonGroup,
     QComboBox,
@@ -140,7 +140,7 @@ class MainWindow(QMainWindow):
     def _make_rounded_logo(self, size: int) -> QPixmap:
         icon_path = get_resource_path("ui_desktop/assets/kurodex_icon.png")
         return QPixmap(str(icon_path)).scaled(
-            size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation
+            size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation
         )
 
     def _build_left_rail(self) -> QFrame:
@@ -156,10 +156,10 @@ class MainWindow(QMainWindow):
         if icon_path.exists():
             self._brand_lbl = QLabel()
             self._brand_lbl.setFixedSize(54, 54)
-            self._brand_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self._brand_lbl.setAlignment(Qt.AlignCenter)
             self._brand_lbl.setToolTip("KuroDex")
             self._brand_lbl.setPixmap(self._make_rounded_logo(52))
-            self._rail_lay.addWidget(self._brand_lbl, alignment=Qt.AlignmentFlag.AlignCenter)
+            self._rail_lay.addWidget(self._brand_lbl, alignment=Qt.AlignCenter)
             self._rail_lay.addSpacing(4)
 
         self._nav_group = QButtonGroup(self)
@@ -194,14 +194,14 @@ class MainWindow(QMainWindow):
         btn = QToolButton()
         btn.setProperty("railNav", True)
         btn.setCheckable(True)
-        btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
         btn.setIcon(make_svg_icon(icon_name, "#e5e7eb", 22))
         btn.setIconSize(QSize(22, 22))
         btn.setText(label)
         btn.setToolTip(label.replace("\n", " "))
         btn.setFixedWidth(78)
         btn.setMinimumHeight(58)
-        btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn.setCursor(Qt.PointingHandCursor)
         btn.clicked.connect(lambda _c=False, i=idx: self._switch_module(i))
         self._nav_group.addButton(btn, idx)
         self._nav_buttons.append(btn)
@@ -223,7 +223,7 @@ class MainWindow(QMainWindow):
 
         self._gen_badge = QLabel("GLOBAL")
         self._gen_badge.setProperty("role", "genBadge")
-        self._gen_badge.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self._gen_badge.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
         self._search_input = QLineEdit()
         self._search_input.setPlaceholderText("Buscar por #número, nombre, tipo o habilidad... (Ctrl+F)")
@@ -297,7 +297,7 @@ class MainWindow(QMainWindow):
         self._form_filter_combo.currentIndexChanged.connect(self._apply_top_filters)
 
         self._clear_btn = QPushButton("Limpiar filtros")
-        self._clear_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._clear_btn.setCursor(Qt.PointingHandCursor)
         self._clear_btn.clicked.connect(self._clear_filters)
 
         self._toast_lbl = QLabel("")
@@ -362,7 +362,7 @@ class MainWindow(QMainWindow):
                 self._brand_lbl.setFixedSize(42, 42)
                 self._brand_lbl.setPixmap(self._make_rounded_logo(40))
             for btn in self._nav_buttons:
-                btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+                btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
                 btn.setFixedWidth(48)
                 btn.setMinimumHeight(44)
             self._ws_lay.setContentsMargins(10, 8, 10, 8)
@@ -374,7 +374,7 @@ class MainWindow(QMainWindow):
                 self._brand_lbl.setFixedSize(54, 54)
                 self._brand_lbl.setPixmap(self._make_rounded_logo(52))
             for btn, label in zip(self._nav_buttons, self._nav_labels):
-                btn.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+                btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
                 btn.setText(label)
                 btn.setFixedWidth(78)
                 btn.setMinimumHeight(58)
@@ -549,27 +549,27 @@ def apply_dark_palette(app: QApplication) -> None:
     crimson = QColor("#dc2626")
     white = QColor("#ffffff")
 
-    pal.setColor(QPalette.ColorRole.Window, bg_main)
-    pal.setColor(QPalette.ColorRole.WindowText, text_primary)
-    pal.setColor(QPalette.ColorRole.Base, bg_panel)
-    pal.setColor(QPalette.ColorRole.AlternateBase, bg_card)
-    pal.setColor(QPalette.ColorRole.ToolTipBase, bg_card)
-    pal.setColor(QPalette.ColorRole.ToolTipText, text_primary)
-    pal.setColor(QPalette.ColorRole.Text, text_primary)
-    pal.setColor(QPalette.ColorRole.PlaceholderText, text_muted)
-    pal.setColor(QPalette.ColorRole.Button, bg_card)
-    pal.setColor(QPalette.ColorRole.ButtonText, text_primary)
-    pal.setColor(QPalette.ColorRole.BrightText, white)
-    pal.setColor(QPalette.ColorRole.Highlight, crimson)
-    pal.setColor(QPalette.ColorRole.HighlightedText, white)
-    pal.setColor(QPalette.ColorRole.Link, QColor("#ef4444"))
-    pal.setColor(QPalette.ColorRole.Mid, QColor("#262b34"))
-    pal.setColor(QPalette.ColorRole.Dark, QColor("#0a0c0f"))
-    pal.setColor(QPalette.ColorRole.Shadow, QColor("#000000"))
+    pal.setColor(QPalette.Window, bg_main)
+    pal.setColor(QPalette.WindowText, text_primary)
+    pal.setColor(QPalette.Base, bg_panel)
+    pal.setColor(QPalette.AlternateBase, bg_card)
+    pal.setColor(QPalette.ToolTipBase, bg_card)
+    pal.setColor(QPalette.ToolTipText, text_primary)
+    pal.setColor(QPalette.Text, text_primary)
+    pal.setColor(QPalette.PlaceholderText, text_muted)
+    pal.setColor(QPalette.Button, bg_card)
+    pal.setColor(QPalette.ButtonText, text_primary)
+    pal.setColor(QPalette.BrightText, white)
+    pal.setColor(QPalette.Highlight, crimson)
+    pal.setColor(QPalette.HighlightedText, white)
+    pal.setColor(QPalette.Link, QColor("#ef4444"))
+    pal.setColor(QPalette.Mid, QColor("#262b34"))
+    pal.setColor(QPalette.Dark, QColor("#0a0c0f"))
+    pal.setColor(QPalette.Shadow, QColor("#000000"))
 
-    pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Text, text_disabled)
-    pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.WindowText, text_disabled)
-    pal.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.ButtonText, text_disabled)
+    pal.setColor(QPalette.Disabled, QPalette.Text, text_disabled)
+    pal.setColor(QPalette.Disabled, QPalette.WindowText, text_disabled)
+    pal.setColor(QPalette.Disabled, QPalette.ButtonText, text_disabled)
     app.setPalette(pal)
 
 
@@ -584,6 +584,10 @@ def load_stylesheet(app: QApplication) -> None:
 
 def main() -> int:
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
+    if hasattr(Qt, "AA_EnableHighDpiScaling"):
+        QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    if hasattr(Qt, "AA_UseHighDpiPixmaps"):
+        QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     if sys.platform.startswith("win"):
         try:
             import ctypes

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPropertyAnimation, Qt, QEasingCurve
-from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
+from ui_desktop.qt_compat import QPropertyAnimation, Qt, QEasingCurve
+from ui_desktop.qt_compat import QColor, QPainter
+from ui_desktop.qt_compat import QHBoxLayout, QLabel, QSizePolicy, QWidget
 
 STAT_COLORS: dict[str, str] = {
     "HP": "#22c55e",
@@ -25,7 +25,7 @@ class _AnimatedBar(QWidget):
         self._max_value = max_value
         self._value = 0
         self.setFixedHeight(8)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
     def get_value(self) -> int:
         return self._value
@@ -36,11 +36,11 @@ class _AnimatedBar(QWidget):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
         r = self.rect()
         radius = r.height() / 2.0
 
-        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setPen(Qt.NoPen)
         painter.setBrush(QColor("#222730"))
         painter.drawRoundedRect(r, radius, radius)
 
@@ -70,7 +70,7 @@ class StatBarRow(QWidget):
         self._bar = _AnimatedBar(color_hex, max_value=max_value)
 
         self._val_lbl = QLabel("0")
-        self._val_lbl.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        self._val_lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._val_lbl.setFixedWidth(32)
         font = self._val_lbl.font()
         font.setBold(True)

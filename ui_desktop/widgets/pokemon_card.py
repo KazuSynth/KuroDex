@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import (
+from ui_desktop.qt_compat import (
     QAbstractListModel,
     QEvent,
     QModelIndex,
@@ -13,13 +13,13 @@ from PySide6.QtCore import (
     Qt,
     Signal,
 )
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
+from ui_desktop.qt_compat import QColor, QFont, QPainter, QPainterPath, QPen, QPolygonF
+from ui_desktop.qt_compat import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from core.models import PokemonForm
 from ui_desktop.app_state import SpriteManager
 
-POKEMON_ROLE = Qt.ItemDataRole.UserRole + 1
+POKEMON_ROLE = Qt.UserRole + 1
 
 
 class PokemonCatalogModel(QAbstractListModel):
@@ -35,13 +35,13 @@ class PokemonCatalogModel(QAbstractListModel):
             return 0
         return len(self._items)
 
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+    def data(self, index: QModelIndex, role: int = Qt.DisplayRole):
         if not index.isValid() or not (0 <= index.row() < len(self._items)):
             return None
         mon = self._items[index.row()]
         if role == POKEMON_ROLE:
             return mon
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role == Qt.DisplayRole:
             return mon.labeled_name
         return None
 
@@ -109,7 +109,7 @@ class PokemonCardDelegate(QStyledItemDelegate):
         return QPolygonF(pts)
 
     def editorEvent(self, event, model, option, index) -> bool:  # noqa: N802
-        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+        if event.type() == QEvent.MouseButtonRelease and event.button() == Qt.LeftButton:
             card_rect = option.rect.adjusted(5, 5, -5, -5)
             star_rect = self._star_rect(card_rect).adjusted(-4, -4, 4, 4)
             pos = event.position().toPoint() if hasattr(event, "position") else event.pos()
@@ -126,11 +126,11 @@ class PokemonCardDelegate(QStyledItemDelegate):
             return
 
         painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
 
         card_rect = option.rect.adjusted(5, 5, -5, -5)
-        is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        is_hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        is_selected = bool(option.state & QStyle.State_Selected)
+        is_hovered = bool(option.state & QStyle.State_MouseOver)
 
         # Card surface & border
         if is_selected:
@@ -173,7 +173,7 @@ class PokemonCardDelegate(QStyledItemDelegate):
             painter.setPen(QPen(tc, 1.0))
             painter.drawRoundedRect(tag_rect, 6.0, 6.0)
             painter.setPen(QColor("#f9fafb"))
-            painter.drawText(tag_rect, Qt.AlignmentFlag.AlignCenter, tag_text)
+            painter.drawText(tag_rect, Qt.AlignCenter, tag_text)
 
         # Capture star in top-right corner
         star_box = self._star_rect(card_rect)
@@ -183,9 +183,9 @@ class PokemonCardDelegate(QStyledItemDelegate):
             painter.setPen(QPen(QColor("#f59e0b"), 1.0))
         elif mon.caught:
             painter.setBrush(QColor("#dc2626") if is_selected else QColor("#22c55e"))
-            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setPen(Qt.NoPen)
         else:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setBrush(Qt.NoBrush)
             painter.setPen(QPen(QColor("#6b7280"), 1.3))
         painter.drawPolygon(star_poly)
 
@@ -212,9 +212,9 @@ class PokemonCardDelegate(QStyledItemDelegate):
         painter.setPen(QColor("#f3f4f6"))
         name_rect = QRect(card_rect.x() + 6, card_rect.bottom() - 56, card_rect.width() - 12, 22)
         elided_name = painter.fontMetrics().elidedText(
-            mon.labeled_name, Qt.TextElideMode.ElideRight, name_rect.width()
+            mon.labeled_name, Qt.ElideRight, name_rect.width()
         )
-        painter.drawText(name_rect, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter, elided_name)
+        painter.drawText(name_rect, Qt.AlignHCenter | Qt.AlignVCenter, elided_name)
 
         # Type Pills centered below name
         badge_font = QFont(option.font)
@@ -240,7 +240,7 @@ class PokemonCardDelegate(QStyledItemDelegate):
             painter.setPen(QPen(c, 1.1))
             painter.drawRoundedRect(pill_rect, pill_h / 2.0, pill_h / 2.0)
             painter.setPen(QColor("#f9fafb"))
-            painter.drawText(pill_rect, Qt.AlignmentFlag.AlignCenter, t.name.upper())
+            painter.drawText(pill_rect, Qt.AlignCenter, t.name.upper())
             cur_x += pw + pill_gap
 
         painter.restore()

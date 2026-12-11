@@ -11,8 +11,8 @@ import sys
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRunnable, QSettings, Qt, QThreadPool, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPixmap, QPixmapCache
+from ui_desktop.qt_compat import QObject, QRunnable, QSettings, Qt, QThreadPool, Signal
+from ui_desktop.qt_compat import QColor, QFont, QPainter, QPixmap, QPixmapCache
 
 from core import (
     ALL_GAMES_ID,
@@ -164,11 +164,11 @@ class SpriteManager(QObject):
 
     def _scale_pixmap(self, raw: QPixmap, size: int, generation_id: int) -> QPixmap:
         mode = (
-            Qt.TransformationMode.FastTransformation
+            Qt.FastTransformation
             if generation_id <= 5 and max(raw.width(), raw.height()) <= 104
-            else Qt.TransformationMode.SmoothTransformation
+            else Qt.SmoothTransformation
         )
-        return raw.scaled(size, size, Qt.AspectRatioMode.KeepAspectRatio, mode)
+        return raw.scaled(size, size, Qt.KeepAspectRatio, mode)
 
     def get_pixmap(
         self,
@@ -243,7 +243,7 @@ class SpriteManager(QObject):
         pm = QPixmap(size, size)
         pm.fill(Qt.GlobalColor.transparent)
         painter = QPainter(pm)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
 
         bg = QColor(accent_hex)
         bg.setAlpha(45)
@@ -256,10 +256,10 @@ class SpriteManager(QObject):
         painter.drawEllipse(margin, margin, size - margin * 2, size - margin * 2)
 
         painter.setPen(QColor("#f3f4f6"))
-        font = QFont("Inter", max(12, size // 4), QFont.Weight.Bold)
+        font = QFont("Inter", max(12, size // 4), QFont.Bold)
         painter.setFont(font)
         initials = (name[:2] or "?").upper()
-        painter.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, initials)
+        painter.drawText(pm.rect(), Qt.AlignCenter, initials)
         painter.end()
 
         QPixmapCache.insert(key, pm)

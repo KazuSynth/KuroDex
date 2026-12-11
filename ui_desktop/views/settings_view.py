@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import Qt
+from ui_desktop.qt_compat import (
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -38,7 +38,7 @@ class BackupView(QWidget):
         lay.addStretch()
 
         hint = QLabel("Módulo de Respaldo de KuroDex — listo para futuras funciones de copia de seguridad.")
-        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        hint.setAlignment(Qt.AlignCenter)
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         lay.addWidget(hint)
@@ -88,7 +88,7 @@ class HelpView(QWidget):
             k_lbl = QLabel(key)
             k_lbl.setProperty("role", "totalBadge")
             k_lbl.setFixedWidth(135)
-            k_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            k_lbl.setAlignment(Qt.AlignCenter)
             d_lbl = QLabel(desc)
             d_lbl.setWordWrap(True)
             row.addWidget(k_lbl)

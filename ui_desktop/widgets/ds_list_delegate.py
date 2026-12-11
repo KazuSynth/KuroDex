@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QModelIndex, QRect, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import QModelIndex, QRect, QRectF, QSize, Qt
+from ui_desktop.qt_compat import QColor, QFont, QPainter, QPainterPath, QPen
+from ui_desktop.qt_compat import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from core.models import PokemonForm
 from ui_desktop.app_state import SpriteManager
 
-DS_POKEMON_ROLE = Qt.ItemDataRole.UserRole
+DS_POKEMON_ROLE = Qt.UserRole
 
 
 def draw_mini_pokeball(
@@ -35,7 +35,7 @@ def draw_mini_pokeball(
 ) -> None:
     """Draw a crisp Nintendo DS Pokédex mini Poké Ball capture indicator."""
     painter.save()
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.Antialiasing)
     rect = QRectF(cx - radius, cy - radius, radius * 2.0, radius * 2.0)
 
     if shiny:
@@ -47,7 +47,7 @@ def draw_mini_pokeball(
         bot_color = QColor("#f3f4f6")
         line_color = QColor("#111827")
     else:
-        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setBrush(Qt.NoBrush)
         painter.setPen(QPen(QColor("#4b5563"), 1.2))
         painter.drawEllipse(rect)
         painter.drawLine(int(cx - radius + 1), int(cy), int(cx + radius - 1), int(cy))
@@ -57,7 +57,7 @@ def draw_mini_pokeball(
         return
 
     # Top half (Crimson or Gold)
-    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setPen(Qt.NoPen)
     painter.setBrush(top_color)
     painter.drawPie(rect, 0, 180 * 16)
     # Bottom half (White or Pale Gold)
@@ -65,7 +65,7 @@ def draw_mini_pokeball(
     painter.drawPie(rect, 180 * 16, 180 * 16)
     # Center band + outer border + center button
     painter.setPen(QPen(line_color, 1.3))
-    painter.setBrush(Qt.BrushStyle.NoBrush)
+    painter.setBrush(Qt.NoBrush)
     painter.drawEllipse(rect)
     painter.drawLine(int(cx - radius + 1), int(cy), int(cx + radius - 1), int(cy))
     painter.setBrush(QColor("#ffffff"))
@@ -106,7 +106,7 @@ def _draw_type_pills(
         painter.setPen(QPen(c, 1.1))
         painter.drawRoundedRect(pill_rect, pill_h / 2.0, pill_h / 2.0)
         painter.setPen(QColor("#f9fafb"))
-        painter.drawText(pill_rect, Qt.AlignmentFlag.AlignCenter, t.name.upper())
+        painter.drawText(pill_rect, Qt.AlignCenter, t.name.upper())
         cur_x += pw + gap
     return cur_x
 
@@ -137,11 +137,11 @@ class DsPokemonListDelegate(QStyledItemDelegate):
             return
 
         painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
 
         rect = option.rect.adjusted(4, 2, -4, -2)
-        is_selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        is_hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        is_selected = bool(option.state & QStyle.State_Selected)
+        is_hovered = bool(option.state & QStyle.State_MouseOver)
 
         bg = QColor("#241418") if is_selected else (QColor("#20252d") if is_hovered else QColor("#181c22"))
         border = QColor("#dc2626") if is_selected else (QColor("#374151") if is_hovered else QColor("#252a33"))
@@ -191,7 +191,7 @@ class DsPokemonListDelegate(QStyledItemDelegate):
         bst_w = painter.fontMetrics().horizontalAdvance(bst_text) + 4
         bst_rect = QRect(right_edge - bst_w, rect.top(), bst_w, rect.height())
         painter.setPen(QColor("#9ca3af"))
-        painter.drawText(bst_rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, bst_text)
+        painter.drawText(bst_rect, Qt.AlignRight | Qt.AlignVCenter, bst_text)
         pills_right = right_edge - bst_w - 8
 
         # 4. Type Pills aligned cleanly before BST
@@ -209,7 +209,7 @@ class DsPokemonListDelegate(QStyledItemDelegate):
         painter.setPen(QColor("#9ca3af"))
         painter.drawText(
             QRect(text_left, rect.top(), num_w, rect.height()),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            Qt.AlignLeft | Qt.AlignVCenter,
             mon.dex_number_str,
         )
 
@@ -221,9 +221,9 @@ class DsPokemonListDelegate(QStyledItemDelegate):
         if mon.nickname:
             name_str += f" «{mon.nickname}»"
         name_rect = QRect(text_left + num_w, rect.top(), max(40, text_right - (text_left + num_w)), rect.height())
-        elided = painter.fontMetrics().elidedText(name_str, Qt.TextElideMode.ElideRight, name_rect.width())
+        elided = painter.fontMetrics().elidedText(name_str, Qt.ElideRight, name_rect.width())
         painter.setPen(QColor("#f3f4f6"))
-        painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided)
+        painter.drawText(name_rect, Qt.AlignLeft | Qt.AlignVCenter, elided)
 
         painter.restore()
 
@@ -251,10 +251,10 @@ class DsSpeciesCellDelegate(QStyledItemDelegate):
         opt.text = ""
         style = opt.widget.style() if opt.widget else None
         if style is not None:
-            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+            style.drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)
 
         painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
         rect = option.rect
         cy = rect.center().y()
 
@@ -285,7 +285,7 @@ class DsSpeciesCellDelegate(QStyledItemDelegate):
         painter.setPen(QColor("#9ca3af"))
         painter.drawText(
             QRect(text_x, rect.top(), num_w, rect.height()),
-            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            Qt.AlignLeft | Qt.AlignVCenter,
             mon.dex_number_str,
         )
 
@@ -294,9 +294,9 @@ class DsSpeciesCellDelegate(QStyledItemDelegate):
         name_font.setBold(True)
         painter.setFont(name_font)
         name_rect = QRect(text_x + num_w, rect.top(), max(30, rect.right() - (text_x + num_w) - 6), rect.height())
-        elided = painter.fontMetrics().elidedText(mon.display_name, Qt.TextElideMode.ElideRight, name_rect.width())
+        elided = painter.fontMetrics().elidedText(mon.display_name, Qt.ElideRight, name_rect.width())
         painter.setPen(QColor("#f3f4f6"))
-        painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, elided)
+        painter.drawText(name_rect, Qt.AlignLeft | Qt.AlignVCenter, elided)
 
         painter.restore()
 
@@ -315,10 +315,10 @@ class DsTypesCellDelegate(QStyledItemDelegate):
         opt.text = ""
         style = opt.widget.style() if opt.widget else None
         if style is not None:
-            style.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+            style.drawControl(QStyle.CE_ItemViewItem, opt, painter, opt.widget)
 
         painter.save()
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
         _draw_type_pills(painter, mon.types, option.rect.left() + 6, option.rect.center().y(), option.font)
         painter.restore()
 
@@ -367,7 +367,7 @@ class DsPokemonPickerDialog(QDialog):
         self._list = QListWidget()
         self._list.setMouseTracking(True)
         self._list.setUniformItemSizes(True)
-        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._list.setSpacing(1)
         self._delegate = DsPokemonListDelegate(sprites=sprites, generation_id=generation_id, parent=self._list)
         self._list.setItemDelegate(self._delegate)
@@ -377,7 +377,7 @@ class DsPokemonPickerDialog(QDialog):
         if sprites is not None:
             sprites.sprite_loaded.connect(self._on_sprite_loaded)
 
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self._accept_selected)
         buttons.rejected.connect(self.reject)
         lay.addWidget(buttons)

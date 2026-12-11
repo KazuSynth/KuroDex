@@ -7,9 +7,9 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import QLabel, QPushButton
+from ui_desktop.qt_compat import Qt
+from ui_desktop.qt_compat import QPalette
+from ui_desktop.qt_compat import QLabel, QPushButton
 
 from core import ALL_GAMES_ID
 from ui_desktop.app_state import AppController
@@ -94,7 +94,7 @@ def test_navigation_across_all_seven_modules(window: MainWindow, qtbot) -> None:
 
 def test_dark_theme_zero_white_menus_popups_and_dialogs(window: MainWindow, qapp, qtbot) -> None:
     pal = qapp.palette()
-    for role in (QPalette.ColorRole.Window, QPalette.ColorRole.Base, QPalette.ColorRole.ToolTipBase):
+    for role in (QPalette.Window, QPalette.Base, QPalette.ToolTipBase):
         c = pal.color(role)
         assert (c.red() + c.green() + c.blue()) / 3.0 < 50, f"Light palette leaked in {role}: {c.name()}"
 

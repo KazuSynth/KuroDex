@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QTimer, Signal
-from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import QAbstractTableModel, QModelIndex, Qt, QTimer, Signal
+from ui_desktop.qt_compat import QColor
+from ui_desktop.qt_compat import (
     QAbstractItemView,
     QCheckBox,
     QFormLayout,
@@ -76,20 +76,20 @@ class _TrackerTableModel(QAbstractTableModel):
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self.HEADERS)
 
-    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.ItemDataRole.DisplayRole):  # noqa: N802
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
+    def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.DisplayRole):  # noqa: N802
+        if orientation == Qt.Horizontal and role == Qt.DisplayRole:
             return self.HEADERS[section]
         return None
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
         if not index.isValid():
-            return Qt.ItemFlag.NoItemFlags
-        base = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+            return Qt.NoItemFlags
+        base = Qt.ItemIsEnabled | Qt.ItemIsSelectable
         if index.column() in (2, 3):
-            return base | Qt.ItemFlag.ItemIsUserCheckable
+            return base | Qt.ItemIsUserCheckable
         return base
 
-    def data(self, index: QModelIndex, role: int = Qt.ItemDataRole.DisplayRole):
+    def data(self, index: QModelIndex, role: int = Qt.DisplayRole):
         if not index.isValid() or not (0 <= index.row() < len(self._items)):
             return None
         mon = self._items[index.row()]
@@ -98,14 +98,14 @@ class _TrackerTableModel(QAbstractTableModel):
         if role == DS_POKEMON_ROLE:
             return mon
 
-        if role == Qt.ItemDataRole.CheckStateRole:
+        if role == Qt.CheckStateRole:
             if col == 2:
-                return Qt.CheckState.Checked if mon.caught else Qt.CheckState.Unchecked
+                return Qt.Checked if mon.caught else Qt.Unchecked
             if col == 3:
-                return Qt.CheckState.Checked if mon.shiny_caught else Qt.CheckState.Unchecked
+                return Qt.Checked if mon.shiny_caught else Qt.Unchecked
             return None
 
-        if role == Qt.ItemDataRole.ForegroundRole:
+        if role == Qt.ForegroundRole:
             if col == 1:
                 return QColor(mon.type1.color_hex)
             if col == 2:
@@ -114,7 +114,7 @@ class _TrackerTableModel(QAbstractTableModel):
                 return QColor("#facc15" if mon.shiny_caught else "#6b7280")
             return None
 
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role == Qt.DisplayRole:
             if col == 0:
                 return mon.labeled_name
             if col == 1:
@@ -139,14 +139,14 @@ class _TrackerTableModel(QAbstractTableModel):
 
         return None
 
-    def setData(self, index: QModelIndex, value, role: int = Qt.ItemDataRole.EditRole) -> bool:  # noqa: N802
-        if not index.isValid() or role != Qt.ItemDataRole.CheckStateRole:
+    def setData(self, index: QModelIndex, value, role: int = Qt.EditRole) -> bool:  # noqa: N802
+        if not index.isValid() or role != Qt.CheckStateRole:
             return False
         col = index.column()
         if col not in (2, 3):
             return False
         mon = self._items[index.row()]
-        checked = value == Qt.CheckState.Checked or value == Qt.CheckState.Checked.value
+        checked = value == Qt.Checked or value == getattr(Qt.Checked, "value", Qt.Checked)
         self.check_toggled.emit(mon.form_id, col, bool(checked))
         return True
 
@@ -194,16 +194,16 @@ class TrackerView(QWidget):
         self._base_game_combo.setToolTip("Generación base para esta partida (puedes usar Global para HackROMs)")
 
         self._rename_btn = QPushButton("Guardar partida")
-        self._rename_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._rename_btn.setCursor(Qt.PointingHandCursor)
         self._rename_btn.clicked.connect(self._on_save_profile_meta)
 
         self._new_prof_btn = QPushButton("+ Nueva partida")
         self._new_prof_btn.setProperty("variant", "primary")
-        self._new_prof_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._new_prof_btn.setCursor(Qt.PointingHandCursor)
         self._new_prof_btn.clicked.connect(self._on_create_profile)
 
         self._del_prof_btn = QPushButton("Eliminar")
-        self._del_prof_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._del_prof_btn.setCursor(Qt.PointingHandCursor)
         self._del_prof_btn.clicked.connect(self._on_delete_profile)
 
         self._layout_profile_bar(compact=False)
@@ -268,7 +268,7 @@ class TrackerView(QWidget):
 
         self._open_editor_btn = QPushButton("Editar ficha →")
         self._open_editor_btn.setProperty("variant", "primary")
-        self._open_editor_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._open_editor_btn.setCursor(Qt.PointingHandCursor)
         self._open_editor_btn.clicked.connect(self.show_editor_in_compact)
         self._open_editor_btn.hide()
         filter_row.addWidget(self._open_editor_btn)
@@ -281,8 +281,8 @@ class TrackerView(QWidget):
         self._table.setModel(self._model)
         self._table.verticalHeader().setVisible(False)
         self._table.verticalHeader().setDefaultSectionSize(46)
-        self._table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self._table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self._table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self._table.setSelectionMode(QAbstractItemView.SingleSelection)
         self._table.setAlternatingRowColors(True)
         self._table.setWordWrap(False)
         self._species_delegate = DsSpeciesCellDelegate(
@@ -292,19 +292,19 @@ class TrackerView(QWidget):
         self._table.setItemDelegateForColumn(0, self._species_delegate)
         self._table.setItemDelegateForColumn(1, self._types_delegate)
         th = self._table.horizontalHeader()
-        th.setSectionResizeMode(0, QHeaderView.ResizeMode.Interactive)
+        th.setSectionResizeMode(0, QHeaderView.Interactive)
         self._table.setColumnWidth(0, 235)
-        th.setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        th.setSectionResizeMode(1, QHeaderView.Interactive)
         self._table.setColumnWidth(1, 132)
-        th.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
+        th.setSectionResizeMode(2, QHeaderView.Fixed)
         self._table.setColumnWidth(2, 56)
-        th.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        th.setSectionResizeMode(3, QHeaderView.Fixed)
         self._table.setColumnWidth(3, 54)
-        th.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
+        th.setSectionResizeMode(4, QHeaderView.Fixed)
         self._table.setColumnWidth(4, 42)
-        th.setSectionResizeMode(5, QHeaderView.ResizeMode.Interactive)
+        th.setSectionResizeMode(5, QHeaderView.Interactive)
         self._table.setColumnWidth(5, 92)
-        th.setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        th.setSectionResizeMode(6, QHeaderView.Stretch)
         self._table.selectionModel().currentRowChanged.connect(self._on_current_row_changed)
         self._table.doubleClicked.connect(lambda _idx: self.show_editor_in_compact())
         tl.addWidget(self._table, stretch=1)
@@ -319,11 +319,11 @@ class TrackerView(QWidget):
         ep_outer.setSpacing(10)
 
         self._back_to_list_btn = QPushButton("← Volver a la lista")
-        self._back_to_list_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._back_to_list_btn.setCursor(Qt.PointingHandCursor)
         self._back_to_list_btn.setToolTip("Regresar a la tabla de capturados (Esc)")
         self._back_to_list_btn.clicked.connect(self.show_table_in_compact)
         self._back_to_list_btn.hide()
-        ep_outer.addWidget(self._back_to_list_btn, alignment=Qt.AlignmentFlag.AlignLeft)
+        ep_outer.addWidget(self._back_to_list_btn, alignment=Qt.AlignLeft)
 
         ep_title = QLabel("Configuración de Pokémon Capturado")
         ep_title.setProperty("role", "sectionTitle")
@@ -331,7 +331,7 @@ class TrackerView(QWidget):
 
         ep_scroll = QScrollArea()
         ep_scroll.setWidgetResizable(True)
-        ep_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        ep_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         ep_body = QWidget()
         el = QVBoxLayout(ep_body)
         el.setContentsMargins(0, 2, 6, 8)
@@ -341,7 +341,7 @@ class TrackerView(QWidget):
         sel_row.setSpacing(10)
         self._ed_sprite = QLabel()
         self._ed_sprite.setFixedSize(72, 72)
-        self._ed_sprite.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._ed_sprite.setAlignment(Qt.AlignCenter)
         sel_row.addWidget(self._ed_sprite)
 
         sel_meta = QVBoxLayout()
@@ -367,7 +367,7 @@ class TrackerView(QWidget):
 
         form = QFormLayout()
         form.setSpacing(8)
-        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
         self._ed_nick = QLineEdit()
         self._ed_nick.setPlaceholderText("Apodo personal...")
@@ -405,19 +405,19 @@ class TrackerView(QWidget):
 
         save_btn = QPushButton("Guardar configuración")
         save_btn.setProperty("variant", "primary")
-        save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        save_btn.setCursor(Qt.PointingHandCursor)
         save_btn.clicked.connect(self._save_editor)
         ep_outer.addWidget(save_btn)
 
         send_row = QHBoxLayout()
         send_row.setSpacing(8)
         to_team_btn = QPushButton("+ Enviar al Equipo")
-        to_team_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        to_team_btn.setCursor(Qt.PointingHandCursor)
         to_team_btn.clicked.connect(self._send_to_team)
         send_row.addWidget(to_team_btn, stretch=1)
 
         to_cmp_btn = QPushButton("Comparar")
-        to_cmp_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        to_cmp_btn.setCursor(Qt.PointingHandCursor)
         to_cmp_btn.clicked.connect(self._send_to_compare)
         send_row.addWidget(to_cmp_btn, stretch=1)
         ep_outer.addLayout(send_row)

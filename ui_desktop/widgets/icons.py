@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QByteArray, Qt
-from PySide6.QtGui import QIcon, QPainter, QPixmap
-from PySide6.QtSvg import QSvgRenderer
+from ui_desktop.qt_compat import QByteArray, Qt
+from ui_desktop.qt_compat import QIcon, QPainter, QPixmap
+from ui_desktop.qt_compat import QSvgRenderer
 
 _SVG_PATHS: dict[str, str] = {
     "pokedex": """

@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtWidgets import QLayout, QLayoutItem, QSizePolicy, QWidget
+from ui_desktop.qt_compat import QPoint, QRect, QSize, Qt
+from ui_desktop.qt_compat import QLayout, QLayoutItem, QSizePolicy, QWidget
 
 
 class FlowWidget(QWidget):
@@ -12,7 +12,7 @@ class FlowWidget(QWidget):
     def __init__(self, h_spacing: int = 5, v_spacing: int = 5, parent=None) -> None:
         super().__init__(parent)
         self._flow = FlowLayout(self, margin=0, h_spacing=h_spacing, v_spacing=v_spacing)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 
     @property
     def flow(self) -> FlowLayout:
@@ -77,8 +77,8 @@ class FlowLayout(QLayout):
                     widget.setParent(None)
                     widget.deleteLater()
 
-    def expandingDirections(self) -> Qt.Orientation:  # noqa: N802
-        return Qt.Orientation(0)
+    def expandingDirections(self):  # noqa: N802
+        return Qt.Orientations(0) if hasattr(Qt, "Orientations") else Qt.Orientation(0)
 
     def hasHeightForWidth(self) -> bool:  # noqa: N802
         return True

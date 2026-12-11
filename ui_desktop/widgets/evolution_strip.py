@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (
+from ui_desktop.qt_compat import Qt, Signal
+from ui_desktop.qt_compat import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -45,7 +45,7 @@ class _EvoNodeCard(QFrame):
             else stage.species_id == active_species_id
         )
 
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setCursor(Qt.PointingHandCursor)
         long_name = len(stage.name) > 12
         width = 96 if long_name else (88 if compact else 86)
         height = (90 if show_condition else (82 if long_name else 74)) if compact else (84 if long_name else 78)
@@ -66,7 +66,7 @@ class _EvoNodeCard(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(4, 4, 4, 4)
         lay.setSpacing(1)
-        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.setAlignment(Qt.AlignCenter)
 
         rel_path = stage.shiny_path if shiny else stage.sprite_path
         icon_px = 34 if (compact and show_condition) else (38 if compact else 42)
@@ -79,12 +79,12 @@ class _EvoNodeCard(QFrame):
             fallback_name=stage.name,
         )
         sp_lbl = QLabel()
-        sp_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        sp_lbl.setAlignment(Qt.AlignCenter)
         sp_lbl.setPixmap(pm)
         lay.addWidget(sp_lbl)
 
         name_lbl = QLabel(stage.name)
-        name_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        name_lbl.setAlignment(Qt.AlignCenter)
         name_lbl.setWordWrap(True)
         name_lbl.setStyleSheet(
             f"font-size: 10px; font-weight: {'700' if is_active else '600'}; color: #f3f4f6;"
@@ -93,7 +93,7 @@ class _EvoNodeCard(QFrame):
 
         if show_condition and stage.evolution_detail:
             cond_lbl = QLabel(stage.evolution_detail)
-            cond_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            cond_lbl.setAlignment(Qt.AlignCenter)
             cond_lbl.setWordWrap(True)
             cond_lbl.setStyleSheet("font-size: 9px; color: #9ca3af;")
             lay.addWidget(cond_lbl)
@@ -102,7 +102,7 @@ class _EvoNodeCard(QFrame):
         self.setToolTip(tip)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.LeftButton:
             self.clicked.emit(self._form_id)
         super().mouseReleaseEvent(event)
 
@@ -130,14 +130,14 @@ class EvolutionStrip(QWidget):
         self._root_lay = QHBoxLayout(self._container)
         self._root_lay.setContentsMargins(4, 4, 4, 4)
         self._root_lay.setSpacing(6)
-        self._root_lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._root_lay.setAlignment(Qt.AlignCenter)
 
         self._scroll.setWidget(self._container)
         outer.addWidget(self._scroll)
 
         self._summary_lbl = QLabel("")
         self._summary_lbl.setWordWrap(True)
-        self._summary_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._summary_lbl.setAlignment(Qt.AlignCenter)
         self._summary_lbl.setStyleSheet("font-size: 11px; color: #9ca3af; padding: 0px 4px;")
         self._summary_lbl.hide()
         outer.addWidget(self._summary_lbl)
@@ -154,11 +154,11 @@ class EvolutionStrip(QWidget):
         lay = QVBoxLayout(box)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(1)
-        lay.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        lay.setAlignment(Qt.AlignCenter)
 
         if condition:
             c_lbl = QLabel(condition)
-            c_lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            c_lbl.setAlignment(Qt.AlignCenter)
             c_lbl.setWordWrap(True)
             c_lbl.setMaximumWidth(84)
             c_lbl.setStyleSheet("font-size: 9px; color: #d1d5db; font-weight: 500;")
@@ -166,7 +166,7 @@ class EvolutionStrip(QWidget):
 
         arrow = QLabel("→")
         arrow.setProperty("role", "muted")
-        arrow.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        arrow.setAlignment(Qt.AlignCenter)
         lay.addWidget(arrow)
         return box
 
@@ -210,7 +210,7 @@ class EvolutionStrip(QWidget):
         lay = QHBoxLayout(wrapper)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(6)
-        lay.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+        lay.setAlignment(Qt.AlignVCenter)
 
         lay.addWidget(
             self._make_card(

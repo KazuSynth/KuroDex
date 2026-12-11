@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QLabel, QSizePolicy
+from ui_desktop.qt_compat import Qt
+from ui_desktop.qt_compat import QColor, QFont, QPainter, QPen
+from ui_desktop.qt_compat import QLabel, QSizePolicy
 
 from core.models import TypeInfo
 
@@ -27,8 +27,8 @@ class TypeBadge(QLabel):
         if multiplier_text:
             label = f"{label} {multiplier_text}"
         self.setText(label)
-        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        self.setAlignment(Qt.AlignCenter)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
         font = QFont(self.font())
         font.setPointSize(8 if compact else 9)
@@ -42,7 +42,7 @@ class TypeBadge(QLabel):
 
     def paintEvent(self, event) -> None:  # noqa: N802
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setRenderHint(QPainter.Antialiasing)
 
         rect = self.rect().adjusted(1, 1, -1, -1)
         bg = QColor(self._color)
@@ -56,5 +56,5 @@ class TypeBadge(QLabel):
 
         painter.setPen(QColor("#f9fafb"))
         painter.setFont(self.font())
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.text())
+        painter.drawText(rect, Qt.AlignCenter, self.text())
         painter.end()

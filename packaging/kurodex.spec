@@ -1,11 +1,38 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Cross-platform PyInstaller spec for KuroDex (Windows & Linux)."""
+"""Cross-platform PyInstaller spec for KuroDex (Windows x64/x86 & Linux)."""
 
+import importlib.util
+import os
 import sys
 from pathlib import Path
 
 block_cipher = None
 project_root = Path(SPECPATH).parent
+
+prefer_pyqt5 = os.environ.get("KURODEX_QT_API", "").strip().lower() == "pyqt5"
+use_pyside6 = (not prefer_pyqt5) and importlib.util.find_spec("PySide6") is not None
+
+if use_pyside6:
+    qt_hiddenimports = ["PySide6.QtSvg"]
+    qt_excludes = [
+        "PyQt5",
+        "PyQt6",
+        "PySide6.QtWebEngineCore",
+        "PySide6.QtWebEngineWidgets",
+        "PySide6.QtPdf",
+        "PySide6.Qt3DCore",
+    ]
+else:
+    qt_hiddenimports = ["PyQt5.QtSvg", "PyQt5.sip"]
+    qt_excludes = [
+        "PySide6",
+        "PyQt6",
+        "PyQt5.QtWebEngineCore",
+        "PyQt5.QtWebEngineWidgets",
+        "PyQt5.Qt3DCore",
+        "PyQt5.QtQuick",
+        "PyQt5.QtQml",
+    ]
 
 datas = [
     (str(project_root / "ui_desktop" / "styles" / "carbon_crimson.qss"), "ui_desktop/styles"),
@@ -25,11 +52,11 @@ a = Analysis(
     pathex=[str(project_root)],
     binaries=[],
     datas=datas,
-    hiddenimports=["PySide6.QtSvg"],
+    hiddenimports=qt_hiddenimports,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=["PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtPdf", "PySide6.Qt3DCore"],
+    excludes=qt_excludes,
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,

@@ -29,4 +29,3 @@ include = ["core*", "etl*", "ui_desktop*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-qt_api = "pyside6"
