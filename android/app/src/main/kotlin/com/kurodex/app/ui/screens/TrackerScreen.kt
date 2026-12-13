@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -50,6 +51,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -96,9 +99,28 @@ fun TrackerScreen(
     var showCreateProfileDialog by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
 
+    val s = state.strings
     val activeProfile = state.activeProfile
     val summary = state.trackerSummary
     val pct = if (summary.total > 0) summary.caught.toFloat() / summary.total.toFloat() else 0f
+
+    // Progressive pagination (40 items initially, +40 near bottom) for low-end smoothness
+    val listState = rememberLazyListState()
+    var visibleLimit by remember(state.trackerList) { mutableIntStateOf(40) }
+    val visibleTracker = remember(state.trackerList, visibleLimit) {
+        if (state.trackerList.size <= visibleLimit) state.trackerList else state.trackerList.take(visibleLimit)
+    }
+    val shouldLoadMore by remember(state.trackerList.size, visibleLimit) {
+        derivedStateOf {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            visibleLimit < state.trackerList.size && lastVisible >= visibleLimit - 10
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            visibleLimit = (visibleLimit + 40).coerceAtMost(state.trackerList.size)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -130,7 +152,7 @@ fun TrackerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Progreso de Captura", style = MaterialTheme.typography.labelSmall, color = TextMuted)
+                            Text(s.trackerTitle, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                             Text(
                                 text = activeProfile?.name ?: "Mi Partida Principal",
                                 style = MaterialTheme.typography.titleMedium,
@@ -159,9 +181,9 @@ fun TrackerScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Capturados: ${summary.caught}/${summary.total}", style = MaterialTheme.typography.labelMedium, color = StatusGreen)
-                    Text("Shiny: ${summary.shiny}", style = MaterialTheme.typography.labelMedium, color = StatusGold)
-                    Text("Faltan: ${summary.missing}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                    Text("${s.caughtLabel}: ${summary.caught}/${summary.total}", style = MaterialTheme.typography.labelMedium, color = StatusGreen)
+                    Text("${s.shinyLabel}: ${summary.shiny}", style = MaterialTheme.typography.labelMedium, color = StatusGold)
+                    Text("${s.missingLabel}: ${summary.missing}", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
                 }
             }
         }
@@ -177,7 +199,12 @@ fun TrackerScreen(
                 placeholder = "Buscar en esta partida (#número, nombre, apodo)...",
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf("all" to "Todos", "caught" to "Capturados", "missing" to "Faltantes", "shiny" to "Shiny").forEach { (key, label) ->
+                listOf(
+                    "all" to s.allLabel,
+                    "caught" to s.caughtLabel,
+                    "missing" to s.missingLabel,
+                    "shiny" to s.shinyLabel,
+                ).forEach { (key, label) ->
                     KuroFilterChip(
                         selected = state.trackerFilter == key,
                         label = label,
@@ -190,6 +217,7 @@ fun TrackerScreen(
         Spacer(Modifier.height(8.dp))
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 14.dp,
@@ -198,7 +226,11 @@ fun TrackerScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items(state.trackerList, key = { it.formId }) { mon ->
+            items(
+                items = visibleTracker,
+                key = { it.formId },
+                contentType = { "tracker_row" },
+            ) { mon ->
                 DsPokemonListRow(
                     pokemon = mon,
                     spriteLoader = viewModel.spriteLoader,

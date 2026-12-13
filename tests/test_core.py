@@ -429,3 +429,63 @@ def test_form_aware_evolution_chains_regional_and_mega(repo: PokedexRepository) 
     mega_x_chain = repo.get_evolution_chain(6, ALL_GAMES_ID, form_id=10034)
     assert [s.default_form_id for s in mega_x_chain] == [4, 5, 6, 10034]
     assert mega_x_chain[-1].evolution_detail == "Megaevolución"
+
+
+def test_i18n_auto_detection_pt_br_en_and_localized_repository(repo: PokedexRepository) -> None:
+    from core.i18n import (
+        detect_system_language,
+        get_active_language,
+        localize_form_name,
+        localize_type_name,
+        resolve_language,
+        set_language_preference,
+        tr,
+    )
+
+    assert detect_system_language("pt_BR.UTF-8") == "pt_BR"
+    assert detect_system_language("pt-PT") == "pt_BR"
+    assert detect_system_language("en_US.UTF-8") == "en"
+    assert detect_system_language("es_MX.UTF-8") == "es"
+    assert resolve_language("auto", system_locale="pt_BR") == "pt_BR"
+    assert resolve_language("en", system_locale="es_ES") == "en"
+
+    try:
+        # Brazilian Portuguese
+        set_language_preference("pt_BR")
+        assert get_active_language() == "pt_BR"
+        repo.reload_caches()
+        assert localize_type_name("fire", "Fuego", "Fire") == "Fogo"
+        assert localize_type_name("ice", "Hielo", "Ice") == "Gelo"
+        assert localize_type_name("steel", "Acero", "Steel") == "Aço"
+        assert tr("nav_team") == "Equipes"
+        pt_types = {t.identifier: t.name for t in repo.list_types(9)}
+        assert pt_types["fire"] == "Fogo"
+        assert pt_types["dark"] == "Sombrio"
+        pt_moves = {m.identifier: m for m in repo.list_moves(9)}
+        assert pt_moves["flamethrower"].name == "Lança-Chamas"
+        assert pt_moves["shadow-ball"].name == "Bola Sombria"
+        assert "usuário" in pt_moves["flamethrower"].description.lower() or "chamas" in pt_moves["flamethrower"].description.lower()
+        assert pt_moves["swords-dance"].category_es == "Status"
+        pt_learn = {e.move.identifier: e for e in repo.get_learnset(6, 20)}
+        assert pt_learn["flamethrower"].move.name == "Lança-Chamas"
+
+        # English
+        set_language_preference("en")
+        repo.reload_caches()
+        assert localize_form_name("Forma de Alola") == "Alolan Form"
+        assert tr("nav_team") == "Teams"
+        en_types = {t.identifier: t.name for t in repo.list_types(9)}
+        assert en_types["fire"] == "Fire"
+        assert en_types["ice"] == "Ice"
+        en_moves = {m.identifier: m for m in repo.list_moves(9)}
+        assert en_moves["flamethrower"].name == "Flamethrower"
+        assert "fire" in en_moves["flamethrower"].description.lower() or "flame" in en_moves["flamethrower"].description.lower()
+        assert en_moves["earthquake"].category_es == "Physical"
+        assert en_moves["swords-dance"].category_es == "Status"
+        en_learn = {e.move.identifier: e for e in repo.get_learnset(6, 20)}
+        assert en_learn["flamethrower"].move.name == "Flamethrower"
+        vulpix_alola = repo.get_pokemon_form(10103, ALL_GAMES_ID)
+        assert vulpix_alola is not None and vulpix_alola.form_name == "Alolan Form"
+    finally:
+        set_language_preference("es")
+        repo.reload_caches()

@@ -1,6 +1,7 @@
 package com.kurodex.app.ui
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kurodex.app.data.ALL_GAMES_ID
@@ -8,9 +9,12 @@ import com.kurodex.app.data.DatabaseAssetHelper
 import com.kurodex.app.data.GLOBAL_CATALOG_GAME
 import com.kurodex.app.data.PokedexRepository
 import com.kurodex.app.data.SpriteLoader
+import com.kurodex.app.data.normalizeSearch
 import com.kurodex.app.domain.engine.ShowdownCodec
 import com.kurodex.app.domain.engine.TeamAnalyzer
 import com.kurodex.app.domain.engine.TeamRecommender
+import com.kurodex.app.domain.i18n.KuroI18n
+import com.kurodex.app.domain.i18n.KuroUiStrings
 import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.DefensiveProfile
 import com.kurodex.app.domain.model.EncounterEntry
@@ -28,6 +32,7 @@ import com.kurodex.app.domain.model.TeamMember
 import com.kurodex.app.domain.model.TrackerProfile
 import com.kurodex.app.domain.model.TrackerSummary
 import com.kurodex.app.domain.model.TypeInfo
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -63,6 +68,9 @@ data class KuroDexUiState(
     val isInitializing: Boolean = true,
     val initError: String? = null,
     val activeTab: KuroTab = KuroTab.POKEDEX,
+    val languagePref: String = "auto",
+    val activeLanguage: String = "es",
+    val strings: KuroUiStrings = KuroI18n.strings("es"),
     val generations: List<GameContext> = emptyList(),
     val activeGame: GameContext = GLOBAL_CATALOG_GAME,
     val activeTypes: List<TypeInfo> = emptyList(),
@@ -122,29 +130,74 @@ data class KuroDexUiState(
 class KuroDexViewModel(application: Application) : AndroidViewModel(application) {
     val spriteLoader = SpriteLoader(application)
     private lateinit var repo: PokedexRepository
+    private val prefs = application.getSharedPreferences("kurodex_prefs", Context.MODE_PRIVATE)
 
-    private val _uiState = MutableStateFlow(KuroDexUiState())
+    private val initialPref = prefs.getString("ui_language", "auto") ?: "auto"
+    private val initialLang = KuroI18n.resolveLanguage(initialPref, Locale.getDefault().toLanguageTag())
+
+    private val _uiState = MutableStateFlow(
+        KuroDexUiState(
+            languagePref = initialPref,
+            activeLanguage = initialLang,
+            strings = KuroI18n.strings(initialLang),
+        )
+    )
     val uiState: StateFlow<KuroDexUiState> = _uiState.asStateFlow()
 
     private var catalogJob: Job? = null
     private var detailJob: Job? = null
     private var trackerJob: Job? = null
     private var dexJob: Job? = null
+    private var secondaryWarmupJob: Job? = null
+
+    // In-RAM catalog index for zero-SQL search & type/rarity/caught filtering on low-end devices
+    private data class CatalogCacheKey(val gameId: Int, val profileId: Int?, val formFilter: String, val lang: String)
+    private var catalogCacheKey: CatalogCacheKey? = null
+    private var catalogCacheIndexed: List<Pair<PokemonForm, String>> = emptyList()
+
+    private var formsLoadedGameKey: String? = null
+    private var trackerLoadedProfileKey: String? = null
+    private var dexLoadedGenKey: String? = null
 
     init {
         initializeDatabase()
     }
 
+    private fun invalidateCatalogCache() {
+        catalogCacheKey = null
+        catalogCacheIndexed = emptyList()
+    }
+
+    private fun buildSearchHaystack(mon: PokemonForm): String = normalizeSearch(
+        listOfNotNull(
+            mon.speciesId.toString(),
+            mon.dexNumberStr,
+            mon.name,
+            mon.nameEn,
+            mon.formName,
+            mon.type1.name,
+            mon.type1.nameEn,
+            mon.type2?.name,
+            mon.type2?.nameEn,
+            mon.ability1?.name,
+            mon.ability2?.name,
+            mon.hiddenAbility?.name,
+            mon.nickname,
+        ).joinToString(" ")
+    )
+
     private fun initializeDatabase() {
         viewModelScope.launch {
             runCatching {
+                val activeLang = _uiState.value.activeLanguage
+                val langPref = _uiState.value.languagePref
+                val uiStrings = KuroI18n.strings(activeLang)
                 withContext(Dispatchers.IO) {
                     val db = DatabaseAssetHelper.openDatabase(getApplication())
-                    repo = PokedexRepository(db)
+                    repo = PokedexRepository(db, initialLangCode = activeLang)
                     val generations = repo.listGenerations(includeGlobal = true)
                     val globalGame = repo.getGame(ALL_GAMES_ID)
                     val types = repo.listTypes(globalGame.generationId)
-                    val natures = repo.listNatures()
                     val profiles = repo.listTrackerProfiles()
                     val activeProfile = profiles.first()
                     val catalog = repo.listPokemon(
@@ -153,54 +206,42 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                         formFilter = "default",
                         profileId = activeProfile.profileId,
                     )
-                    val allForms = repo.listPokemon(
-                        gameId = globalGame.id,
-                        regionalOnly = false,
-                        formFilter = "all",
-                        profileId = activeProfile.profileId,
-                    )
                     val summary = repo.getTrackerSummary(
                         gameId = activeProfile.baseGameId,
                         regionalOnly = false,
                         profileId = activeProfile.profileId,
                     )
-                    val trackerList = repo.listPokemon(
-                        gameId = activeProfile.baseGameId,
-                        regionalOnly = false,
-                        formFilter = "default",
-                        profileId = activeProfile.profileId,
-                    )
-                    val savedTeams = repo.listTeams(globalGame.id)
-                    val moves = repo.listMoves(globalGame.generationId)
-                    val abilities = repo.listAbilities(globalGame.generationId)
-                    val engine = repo.getTypeEngine(globalGame.id)
                     val left = catalog.firstOrNull { it.speciesId == 6 } ?: catalog.firstOrNull()
                     val right = catalog.firstOrNull { it.speciesId == 9 } ?: catalog.getOrNull(1)
+                    val engine = repo.getTypeEngine(globalGame.id)
 
+                    catalogCacheKey = CatalogCacheKey(globalGame.id, activeProfile.profileId, "default", activeLang)
+                    catalogCacheIndexed = catalog.map { it to buildSearchHaystack(it) }
+
+                    // Fast cold startup: show Pokédex immediately without blocking on secondary tabs!
                     _uiState.value = KuroDexUiState(
                         isInitializing = false,
+                        languagePref = langPref,
+                        activeLanguage = activeLang,
+                        strings = uiStrings,
                         generations = generations,
                         activeGame = globalGame,
                         activeTypes = types,
-                        natures = natures,
                         catalog = catalog,
                         allActiveCatalog = catalog,
-                        allFormsCatalog = allForms,
-                        savedTeams = savedTeams,
                         compareLeft = left,
                         compareRight = right,
                         compareLeftAbility = left?.ability1,
                         compareRightAbility = right?.ability1,
                         compareLeftProfile = left?.let { engine.defensiveProfile(it, it.ability1) },
                         compareRightProfile = right?.let { engine.defensiveProfile(it, it.ability1) },
-                        moves = moves,
-                        abilities = abilities,
                         profiles = profiles,
                         activeProfile = activeProfile,
-                        trackerList = trackerList,
                         trackerSummary = summary,
                     )
                 }
+                // Warm up natures & saved teams gently after first frame paints
+                scheduleBackgroundWarmup()
             }.onFailure { err ->
                 _uiState.update {
                     it.copy(
@@ -212,8 +253,176 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    private fun scheduleBackgroundWarmup() {
+        secondaryWarmupJob?.cancel()
+        secondaryWarmupJob = viewModelScope.launch {
+            delay(350)
+            if (!::repo.isInitialized) return@launch
+            val s = _uiState.value
+            withContext(Dispatchers.IO) {
+                val natures = repo.listNatures()
+                val savedTeams = repo.listTeams(s.activeGame.id)
+                _uiState.update { it.copy(natures = natures, savedTeams = savedTeams) }
+            }
+        }
+    }
+
     fun selectTab(tab: KuroTab) {
         _uiState.update { it.copy(activeTab = tab) }
+        if (!::repo.isInitialized) return
+        when (tab) {
+            KuroTab.TEAM, KuroTab.COMPARE -> ensureFormsAndTeamsLoaded()
+            KuroTab.TRACKER -> ensureTrackerLoaded()
+            KuroTab.MORE -> ensureEncyclopediaLoaded()
+            KuroTab.POKEDEX -> Unit
+        }
+    }
+
+    private fun ensureFormsAndTeamsLoaded() {
+        val s = _uiState.value
+        val key = "${s.activeGame.id}:${s.activeProfile?.profileId}:${s.activeLanguage}"
+        if (formsLoadedGameKey == key && s.allFormsCatalog.isNotEmpty() && s.natures.isNotEmpty()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                val allForms = repo.listPokemon(
+                    gameId = s.activeGame.id,
+                    regionalOnly = false,
+                    formFilter = "all",
+                    profileId = s.activeProfile?.profileId,
+                )
+                val natures = if (s.natures.isEmpty()) repo.listNatures() else s.natures
+                val savedTeams = repo.listTeams(s.activeGame.id)
+                formsLoadedGameKey = key
+                _uiState.update {
+                    it.copy(
+                        allFormsCatalog = allForms,
+                        natures = natures,
+                        savedTeams = savedTeams,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun ensureTrackerLoaded() {
+        val s = _uiState.value
+        val profile = s.activeProfile ?: return
+        val key = "${profile.profileId}:${s.activeLanguage}"
+        if (trackerLoadedProfileKey == key && s.trackerList.isNotEmpty()) return
+        trackerLoadedProfileKey = key
+        refreshTracker(debounced = false)
+        if (s.natures.isEmpty()) {
+            viewModelScope.launch {
+                val nats = withContext(Dispatchers.IO) { repo.listNatures() }
+                _uiState.update { it.copy(natures = nats) }
+            }
+        }
+    }
+
+    private fun ensureEncyclopediaLoaded() {
+        val s = _uiState.value
+        val key = "${s.activeGame.generationId}:${s.activeLanguage}"
+        if (dexLoadedGenKey == key && s.moves.isNotEmpty()) return
+        dexLoadedGenKey = key
+        refreshEncyclopedia()
+        if (s.natures.isEmpty()) {
+            viewModelScope.launch {
+                val nats = withContext(Dispatchers.IO) { repo.listNatures() }
+                _uiState.update { it.copy(natures = nats) }
+            }
+        }
+    }
+
+    fun setLanguage(pref: String) {
+        val normalized = if (pref in KuroI18n.SUPPORTED_PREFS) pref else "auto"
+        prefs.edit().putString("ui_language", normalized).apply()
+        val resolved = KuroI18n.resolveLanguage(normalized, Locale.getDefault().toLanguageTag())
+        val uiStrings = KuroI18n.strings(resolved)
+        _uiState.update {
+            it.copy(
+                languagePref = normalized,
+                activeLanguage = resolved,
+                strings = uiStrings,
+            )
+        }
+        if (!::repo.isInitialized) return
+
+        invalidateCatalogCache()
+        formsLoadedGameKey = null
+        trackerLoadedProfileKey = null
+        dexLoadedGenKey = null
+
+        viewModelScope.launch {
+            val s = _uiState.value
+            val profileId = s.activeProfile?.profileId
+            withContext(Dispatchers.IO) {
+                repo.setLanguage(resolved)
+                val generations = repo.listGenerations(includeGlobal = true)
+                val updatedGame = repo.getGame(s.activeGame.id)
+                val types = repo.listTypes(updatedGame.generationId)
+                val natures = repo.listNatures()
+                val allMons = repo.listPokemon(
+                    gameId = updatedGame.id,
+                    regionalOnly = false,
+                    formFilter = "default",
+                    profileId = profileId,
+                )
+                val filtered = if (s.filterForm == "default" && s.searchQuery.isBlank() &&
+                    s.filterType1Id == null && s.filterType2Id == null &&
+                    s.filterRarity == "all" && s.filterCaught == "all"
+                ) {
+                    allMons
+                } else {
+                    repo.listPokemon(
+                        gameId = updatedGame.id,
+                        regionalOnly = false,
+                        formFilter = s.filterForm,
+                        search = s.searchQuery,
+                        typeId = s.filterType1Id,
+                        type2Id = s.filterType2Id,
+                        rarity = s.filterRarity,
+                        caughtFilter = s.filterCaught,
+                        profileId = profileId,
+                    )
+                }
+                val engine = repo.getTypeEngine(updatedGame.id)
+                val newLeft = s.compareLeft?.let { repo.getPokemonForm(it.formId, updatedGame.id, profileId) } ?: allMons.firstOrNull()
+                val newRight = s.compareRight?.let { repo.getPokemonForm(it.formId, updatedGame.id, profileId) } ?: allMons.getOrNull(1)
+                val newLeftAb = if (updatedGame.hasAbilities) newLeft?.ability1 else null
+                val newRightAb = if (updatedGame.hasAbilities) newRight?.ability1 else null
+
+                catalogCacheKey = CatalogCacheKey(updatedGame.id, profileId, "default", resolved)
+                catalogCacheIndexed = allMons.map { it to buildSearchHaystack(it) }
+
+                _uiState.update { cur ->
+                    cur.copy(
+                        generations = generations,
+                        activeGame = updatedGame,
+                        activeTypes = types,
+                        natures = natures,
+                        catalog = filtered,
+                        allActiveCatalog = allMons,
+                        allFormsCatalog = emptyList(),
+                        compareLeft = newLeft,
+                        compareRight = newRight,
+                        compareLeftAbility = newLeftAb,
+                        compareRightAbility = newRightAb,
+                        compareLeftProfile = newLeft?.let { m -> engine.defensiveProfile(m, newLeftAb) },
+                        compareRightProfile = newRight?.let { m -> engine.defensiveProfile(m, newRightAb) },
+                    )
+                }
+            }
+            // Refresh currently open detail or secondary tab if visible
+            _uiState.value.detail?.let { d ->
+                openPokemonDetail(d.pokemon.formId, overrideGameId = d.effectiveGame.id, keepShiny = d.shiny)
+            }
+            when (_uiState.value.activeTab) {
+                KuroTab.TRACKER -> ensureTrackerLoaded()
+                KuroTab.MORE -> ensureEncyclopediaLoaded()
+                KuroTab.TEAM, KuroTab.COMPARE -> ensureFormsAndTeamsLoaded()
+                KuroTab.POKEDEX -> Unit
+            }
+        }
     }
 
     fun clearSnackbar() {
@@ -229,6 +438,9 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     // ------------------------------------------------------------------
 
     fun selectGameContext(game: GameContext) {
+        invalidateCatalogCache()
+        formsLoadedGameKey = null
+        dexLoadedGenKey = null
         viewModelScope.launch {
             val state = _uiState.value
             val profileId = state.activeProfile?.profileId
@@ -240,26 +452,25 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                     formFilter = "default",
                     profileId = profileId,
                 )
-                val allForms = repo.listPokemon(
-                    gameId = game.id,
-                    regionalOnly = false,
-                    formFilter = "all",
-                    profileId = profileId,
-                )
-                val filtered = repo.listPokemon(
-                    gameId = game.id,
-                    regionalOnly = false,
-                    formFilter = state.filterForm,
-                    search = state.searchQuery,
-                    typeId = state.filterType1Id?.takeIf { id -> types.any { it.id == id } },
-                    type2Id = state.filterType2Id?.takeIf { id -> types.any { it.id == id } },
-                    rarity = state.filterRarity,
-                    caughtFilter = state.filterCaught,
-                    profileId = profileId,
-                )
+                val filtered = if (state.filterForm == "default" && state.searchQuery.isBlank() &&
+                    state.filterType1Id == null && state.filterType2Id == null &&
+                    state.filterRarity == "all" && state.filterCaught == "all"
+                ) {
+                    allMons
+                } else {
+                    repo.listPokemon(
+                        gameId = game.id,
+                        regionalOnly = false,
+                        formFilter = state.filterForm,
+                        search = state.searchQuery,
+                        typeId = state.filterType1Id?.takeIf { id -> types.any { it.id == id } },
+                        type2Id = state.filterType2Id?.takeIf { id -> types.any { it.id == id } },
+                        rarity = state.filterRarity,
+                        caughtFilter = state.filterCaught,
+                        profileId = profileId,
+                    )
+                }
                 val savedTeams = repo.listTeams(game.id)
-                val moves = repo.listMoves(game.generationId, search = state.dexSearch, typeId = state.dexMoveTypeId, category = state.dexMoveCategory)
-                val abilities = repo.listAbilities(game.generationId, search = state.dexSearch)
                 val engine = repo.getTypeEngine(game.id)
 
                 val newMembers = state.teamMembers.mapNotNull { member ->
@@ -276,6 +487,9 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                 val newLeftAb = if (game.hasAbilities) newLeft?.ability1 else null
                 val newRightAb = if (game.hasAbilities) newRight?.ability1 else null
 
+                catalogCacheKey = CatalogCacheKey(game.id, profileId, "default", state.activeLanguage)
+                catalogCacheIndexed = allMons.map { it to buildSearchHaystack(it) }
+
                 _uiState.update {
                     it.copy(
                         activeGame = game,
@@ -284,7 +498,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                         filterType2Id = it.filterType2Id?.takeIf { id -> types.any { t -> t.id == id } },
                         catalog = filtered,
                         allActiveCatalog = allMons,
-                        allFormsCatalog = allForms,
+                        allFormsCatalog = emptyList(),
                         detail = null,
                         teamMembers = newMembers,
                         teamReport = report,
@@ -296,10 +510,13 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                         compareRightAbility = newRightAb,
                         compareLeftProfile = newLeft?.let { m -> engine.defensiveProfile(m, newLeftAb) },
                         compareRightProfile = newRight?.let { m -> engine.defensiveProfile(m, newRightAb) },
-                        moves = moves,
-                        abilities = abilities,
                     )
                 }
+            }
+            when (_uiState.value.activeTab) {
+                KuroTab.TEAM, KuroTab.COMPARE -> ensureFormsAndTeamsLoaded()
+                KuroTab.MORE -> ensureEncyclopediaLoaded()
+                else -> Unit
             }
         }
     }
@@ -355,20 +572,50 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     private fun refreshCatalog(debounced: Boolean) {
         catalogJob?.cancel()
         catalogJob = viewModelScope.launch {
-            if (debounced) delay(120)
+            if (debounced) delay(200)
             val s = _uiState.value
-            val list = withContext(Dispatchers.IO) {
-                repo.listPokemon(
-                    gameId = s.activeGame.id,
-                    regionalOnly = false,
-                    formFilter = s.filterForm,
-                    search = s.searchQuery,
-                    typeId = s.filterType1Id,
-                    type2Id = s.filterType2Id,
-                    rarity = s.filterRarity,
-                    caughtFilter = s.filterCaught,
-                    profileId = s.activeProfile?.profileId,
-                )
+            val key = CatalogCacheKey(s.activeGame.id, s.activeProfile?.profileId, s.filterForm, s.activeLanguage)
+            val indexed = if (catalogCacheKey == key && catalogCacheIndexed.isNotEmpty()) {
+                catalogCacheIndexed
+            } else {
+                val baseRows = withContext(Dispatchers.IO) {
+                    repo.listPokemon(
+                        gameId = s.activeGame.id,
+                        regionalOnly = false,
+                        formFilter = s.filterForm,
+                        profileId = s.activeProfile?.profileId,
+                    )
+                }
+                val built = withContext(Dispatchers.Default) {
+                    baseRows.map { it to buildSearchHaystack(it) }
+                }
+                catalogCacheKey = key
+                catalogCacheIndexed = built
+                built
+            }
+            val list = withContext(Dispatchers.Default) {
+                val normQuery = normalizeSearch(s.searchQuery)
+                val t1 = s.filterType1Id
+                val t2 = s.filterType2Id
+                val rarity = s.filterRarity
+                val caught = s.filterCaught
+                indexed.mapNotNull { (mon, haystack) ->
+                    if (t1 != null && mon.type1.id != t1 && mon.type2?.id != t1) return@mapNotNull null
+                    if (t2 != null && mon.type1.id != t2 && mon.type2?.id != t2) return@mapNotNull null
+                    when (rarity) {
+                        "common" -> if (mon.isLegendary || mon.isMythical || mon.isParadox) return@mapNotNull null
+                        "legendary" -> if (!mon.isLegendary) return@mapNotNull null
+                        "mythical" -> if (!mon.isMythical) return@mapNotNull null
+                        "paradox" -> if (!mon.isParadox) return@mapNotNull null
+                    }
+                    when (caught) {
+                        "caught" -> if (!mon.caught) return@mapNotNull null
+                        "missing" -> if (mon.caught) return@mapNotNull null
+                        "shiny" -> if (!mon.shinyCaught) return@mapNotNull null
+                    }
+                    if (normQuery.isNotEmpty() && normQuery !in haystack) return@mapNotNull null
+                    mon
+                }
             }
             _uiState.update { it.copy(catalog = list) }
         }
@@ -483,6 +730,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
+            invalidateCatalogCache()
             openPokemonDetail(d.pokemon.formId, overrideGameId = d.effectiveGame.id, keepShiny = d.shiny)
             refreshCatalog(debounced = false)
             refreshTracker(debounced = false)
@@ -815,6 +1063,9 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     // ------------------------------------------------------------------
 
     fun selectTrackerProfile(profile: TrackerProfile) {
+        invalidateCatalogCache()
+        trackerLoadedProfileKey = null
+        formsLoadedGameKey = null
         _uiState.update { it.copy(activeProfile = profile, editingTrackerPokemon = null) }
         refreshTracker(debounced = false)
         refreshCatalog(debounced = false)
@@ -888,7 +1139,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     private fun refreshTracker(debounced: Boolean) {
         trackerJob?.cancel()
         trackerJob = viewModelScope.launch {
-            if (debounced) delay(120)
+            if (debounced) delay(200)
             val s = _uiState.value
             val profile = s.activeProfile ?: return@launch
             withContext(Dispatchers.IO) {
@@ -931,6 +1182,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                     )
                 }
             }
+            invalidateCatalogCache()
             refreshTracker(debounced = false)
             refreshCatalog(debounced = false)
         }
@@ -985,6 +1237,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                     profileId = profile.profileId,
                 )
             }
+            invalidateCatalogCache()
             _uiState.update { it.copy(editingTrackerPokemon = null, snackbarMessage = "Ficha guardada en '${profile.name}'.") }
             refreshTracker(debounced = false)
             refreshCatalog(debounced = false)

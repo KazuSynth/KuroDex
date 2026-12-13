@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.kurodex.app.domain.engine.TypeEngine
+import com.kurodex.app.domain.i18n.KuroI18n
 import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.EncounterEntry
 import com.kurodex.app.domain.model.EvolutionStage
@@ -125,18 +126,66 @@ fun normalizeSearch(text: String): String {
     return COMBINING_MARKS_REGEX.replace(decomposed, "")
 }
 
-class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
+class PokedexRepository(
+    private val db: SQLiteDatabase,
+    initialLangCode: String = "es",
+) : PokedexDataSource {
     private val lock = Any()
+    @Volatile
+    private var activeLang: String = initialLangCode
     private val gamesCache = LinkedHashMap<Int, GameContext>()
     private val typesCache = LinkedHashMap<Int, TypeInfo>()
     private val abilitiesCache = LinkedHashMap<Int, AbilityInfo>()
     private var abilityModsCache: Map<Int, Map<Int, Double>>? = null
     private var naturesCache: List<NatureInfo>? = null
     private val typeEngines = LinkedHashMap<Int, TypeEngine>()
+    private var hasMoveI18nCols: Boolean = false
+    private var hasAbilityDescEnCol: Boolean = false
 
     init {
         ensureSchemaMigrations()
+        detectOptionalI18nColumns()
         reloadStaticCaches()
+    }
+
+    private fun detectOptionalI18nColumns() {
+        val moveCols = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info(moves)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (idx >= 0) moveCols.add(c.getString(idx))
+        }
+        hasMoveI18nCols = setOf("name_pt_br", "description_en", "description_pt_br").all { it in moveCols }
+
+        val abCols = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info(abilities)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (idx >= 0) abCols.add(c.getString(idx))
+        }
+        hasAbilityDescEnCol = "description_en" in abCols
+    }
+
+    private fun resolveMoveLocalized(
+        nameEs: String,
+        nameEn: String,
+        descEs: String,
+        namePt: String?,
+        descEn: String?,
+        descPt: String?,
+        lang: String,
+    ): Pair<String, String> = when (lang) {
+        "en" -> nameEn.ifBlank { nameEs } to (descEn?.takeIf { it.isNotBlank() } ?: descEs)
+        "pt_BR" -> (namePt?.takeIf { it.isNotBlank() } ?: nameEn.ifBlank { nameEs }) to
+            (descPt?.takeIf { it.isNotBlank() } ?: descEn?.takeIf { it.isNotBlank() } ?: descEs)
+        else -> nameEs to descEs
+    }
+
+    override fun setLanguage(langCode: String) {
+        synchronized(lock) {
+            if (activeLang != langCode) {
+                activeLang = langCode
+                reloadStaticCaches()
+            }
+        }
     }
 
     private fun ensureSchemaMigrations() = synchronized(lock) {
@@ -251,47 +300,66 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
             }
         }
 
+        val lang = activeLang
         db.rawQuery(
             "SELECT id, identifier, name, name_en, color_hex, is_special_pre_gen4 FROM types ORDER BY id",
             null,
         ).use { c ->
             while (c.moveToNext()) {
                 val id = c.getInt(0)
+                val ident = c.getString(1)
+                val nameEs = c.getString(2)
+                val nameEn = c.getString(3)
                 typesCache[id] = TypeInfo(
                     id = id,
-                    identifier = c.getString(1),
-                    name = c.getString(2),
-                    nameEn = c.getString(3),
+                    identifier = ident,
+                    name = KuroI18n.localizeTypeName(ident, nameEs, nameEn, lang),
+                    nameEn = nameEn,
                     colorHex = c.getString(4),
                     isSpecialPreGen4 = c.getInt(5) != 0,
                 )
             }
         }
 
-        db.rawQuery(
-            "SELECT id, identifier, name, name_en, description FROM abilities ORDER BY id",
-            null,
-        ).use { c ->
+        val abSql = if (hasAbilityDescEnCol) {
+            "SELECT id, identifier, name, name_en, description, description_en FROM abilities ORDER BY id"
+        } else {
+            "SELECT id, identifier, name, name_en, description FROM abilities ORDER BY id"
+        }
+        db.rawQuery(abSql, null).use { c ->
             while (c.moveToNext()) {
                 val id = c.getInt(0)
+                val nameEs = c.getString(2)
+                val nameEn = c.getString(3)
+                val descEs = c.getString(4) ?: ""
+                val descEn = if (hasAbilityDescEnCol && !c.isNull(5)) c.getString(5) else null
                 abilitiesCache[id] = AbilityInfo(
                     id = id,
                     identifier = c.getString(1),
-                    name = c.getString(2),
-                    nameEn = c.getString(3),
-                    description = c.getString(4),
+                    name = if (lang == "en" && nameEn.isNotBlank()) nameEn else nameEs,
+                    nameEn = nameEn,
+                    description = if (lang == "en" && !descEn.isNullOrBlank()) descEn else descEs,
                 )
             }
         }
     }
 
+    private fun globalCatalogGame(): GameContext {
+        val (fullName, shortName, regionTitle) = KuroI18n.localizeGenerationMeta(0, isGlobal = true, langCode = activeLang)
+        return GLOBAL_CATALOG_GAME.copy(
+            name = fullName,
+            shortName = shortName,
+            regionTitle = regionTitle,
+        )
+    }
+
     override fun listGenerations(includeGlobal: Boolean): List<GameContext> {
         val result = mutableListOf<GameContext>()
-        if (includeGlobal) result.add(GLOBAL_CATALOG_GAME)
+        if (includeGlobal) result.add(globalCatalogGame())
         for (genId in 1..9) {
             val canonicalId = GENERATION_CANONICAL_GAME_IDS[genId] ?: continue
             val base = gamesCache[canonicalId] ?: continue
-            val (fullName, shortName, regionTitle) = GENERATION_LABELS[genId] ?: continue
+            val (fullName, shortName, regionTitle) = KuroI18n.localizeGenerationMeta(genId, isGlobal = false, langCode = activeLang)
             val maxSp = if (genId == 8) 905 else base.maxSpeciesId
             result.add(
                 GameContext(
@@ -316,15 +384,15 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
 
     override fun getGenerationContext(generationId: Int): GameContext {
         return listGenerations(includeGlobal = false).firstOrNull { it.generationId == generationId }
-            ?: GLOBAL_CATALOG_GAME
+            ?: globalCatalogGame()
     }
 
     override fun getGame(gameId: Int): GameContext {
-        if (gameId == ALL_GAMES_ID) return GLOBAL_CATALOG_GAME
+        if (gameId == ALL_GAMES_ID) return globalCatalogGame()
         for ((genId, canonicalId) in GENERATION_CANONICAL_GAME_IDS) {
             if (gameId == canonicalId) return getGenerationContext(genId)
         }
-        return gamesCache[gameId] ?: GLOBAL_CATALOG_GAME
+        return gamesCache[gameId] ?: globalCatalogGame()
     }
 
     override fun getGenerationsForSpecies(speciesId: Int): List<GameContext> {
@@ -477,18 +545,22 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
 
     override fun listNatures(): List<NatureInfo> = synchronized(lock) {
         naturesCache?.let { return it }
+        val lang = activeLang
         val list = mutableListOf<NatureInfo>()
         db.rawQuery(
             "SELECT id, identifier, name, name_en, increased_stat, decreased_stat FROM natures ORDER BY name",
             null,
         ).use { c ->
             while (c.moveToNext()) {
+                val ident = c.getString(1)
+                val nameEs = c.getString(2)
+                val nameEn = c.getString(3)
                 list.add(
                     NatureInfo(
                         id = c.getInt(0),
-                        identifier = c.getString(1),
-                        name = c.getString(2),
-                        nameEn = c.getString(3),
+                        identifier = ident,
+                        name = KuroI18n.localizeNatureName(ident, nameEs, nameEn, lang),
+                        nameEn = nameEn,
                         increasedStat = if (c.isNull(4)) null else c.getString(4),
                         decreasedStat = if (c.isNull(5)) null else c.getString(5),
                     )
@@ -515,15 +587,20 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
         val abh = if (hasAbilities && !c.isNull(25)) abilitiesCache[c.getInt(25)] else null
         val moveIds = parseIntListJson(if (c.isNull(43)) "[]" else c.getString(43))
 
+        val lang = activeLang
+        val nameEs = c.getString(3)
+        val nameEn = c.getString(4)
+        val rawFormName = c.getString(7) ?: "Base"
+
         return PokemonForm(
             formId = c.getInt(0),
             speciesId = c.getInt(1),
             identifier = c.getString(2),
-            name = c.getString(3),
-            nameEn = c.getString(4),
+            name = if (lang == "en" && nameEn.isNotBlank()) nameEn else nameEs,
+            nameEn = nameEn,
             genus = c.getString(5) ?: "",
             flavorText = c.getString(6) ?: "",
-            formName = c.getString(7) ?: "Base",
+            formName = KuroI18n.localizeFormName(rawFormName, lang),
             showdownName = c.getString(8),
             isDefault = c.getInt(9) != 0,
             isMega = c.getInt(10) != 0,
@@ -1114,6 +1191,7 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
     ): List<LearnsetEntry> {
         val isGenMode = gameId in GENERATION_CANONICAL_GAME_IDS.values
         val args = mutableListOf<String>()
+        val i18nCols = if (hasMoveI18nCols) ", m.name_pt_br, m.description_en, m.description_pt_br" else ""
         val sql: String
 
         if (isGenMode) {
@@ -1134,7 +1212,7 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
                 SELECT
                     m.id, m.identifier, m.name, m.name_en, m.description,
                     mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority,
-                    l.method, MIN(l.level) AS level
+                    l.method, MIN(l.level) AS level$i18nCols
                 FROM learnsets l
                 INNER JOIN moves m ON m.id = l.move_id
                 INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = ?
@@ -1163,7 +1241,7 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
                 SELECT
                     m.id, m.identifier, m.name, m.name_en, m.description,
                     mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority,
-                    l.method, l.level
+                    l.method, l.level$i18nCols
                 FROM learnsets l
                 INNER JOIN moves m ON m.id = l.move_id
                 INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = ?
@@ -1184,17 +1262,25 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
         }
 
         val entries = mutableListOf<LearnsetEntry>()
+        val lang = activeLang
         db.rawQuery(sql, args.toTypedArray()).use { c ->
             while (c.moveToNext()) {
                 val typeInfo = typesCache[c.getInt(5)] ?: typesCache.values.first()
+                val nameEs = c.getString(2)
+                val nameEn = c.getString(3)
+                val descEs = c.getString(4) ?: ""
+                val namePt = if (hasMoveI18nCols && !c.isNull(13)) c.getString(13) else null
+                val descEn = if (hasMoveI18nCols && !c.isNull(14)) c.getString(14) else null
+                val descPt = if (hasMoveI18nCols && !c.isNull(15)) c.getString(15) else null
+                val (mvName, mvDesc) = resolveMoveLocalized(nameEs, nameEn, descEs, namePt, descEn, descPt, lang)
                 entries.add(
                     LearnsetEntry(
                         move = MoveInfo(
                             id = c.getInt(0),
                             identifier = c.getString(1),
-                            name = c.getString(2),
-                            nameEn = c.getString(3),
-                            description = c.getString(4) ?: "",
+                            name = mvName,
+                            nameEn = nameEn,
+                            description = mvDesc,
                             typeInfo = typeInfo,
                             category = c.getString(6),
                             power = if (c.isNull(7)) null else c.getInt(7),
@@ -1261,11 +1347,12 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
         category: String,
     ): List<MoveInfo> {
         val args = mutableListOf(generationId.toString(), generationId.toString())
+        val i18nCols = if (hasMoveI18nCols) ", m.name_pt_br, m.description_en, m.description_pt_br" else ""
         val sb = StringBuilder(
             """
             SELECT
                 m.id, m.identifier, m.name, m.name_en, m.description,
-                mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority
+                mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority$i18nCols
             FROM moves m
             INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = ?
             WHERE m.debut_generation_id <= ?
@@ -1282,16 +1369,24 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
         sb.append(" ORDER BY m.name")
 
         val moves = mutableListOf<MoveInfo>()
+        val lang = activeLang
         db.rawQuery(sb.toString(), args.toTypedArray()).use { c ->
             while (c.moveToNext()) {
                 val typeInfo = typesCache[c.getInt(5)] ?: typesCache.values.first()
+                val nameEs = c.getString(2)
+                val nameEn = c.getString(3)
+                val descEs = c.getString(4) ?: ""
+                val namePt = if (hasMoveI18nCols && !c.isNull(11)) c.getString(11) else null
+                val descEn = if (hasMoveI18nCols && !c.isNull(12)) c.getString(12) else null
+                val descPt = if (hasMoveI18nCols && !c.isNull(13)) c.getString(13) else null
+                val (mvName, mvDesc) = resolveMoveLocalized(nameEs, nameEn, descEs, namePt, descEn, descPt, lang)
                 moves.add(
                     MoveInfo(
                         id = c.getInt(0),
                         identifier = c.getString(1),
-                        name = c.getString(2),
-                        nameEn = c.getString(3),
-                        description = c.getString(4) ?: "",
+                        name = mvName,
+                        nameEn = nameEn,
+                        description = mvDesc,
                         typeInfo = typeInfo,
                         category = c.getString(6),
                         power = if (c.isNull(7)) null else c.getInt(7),
@@ -1302,6 +1397,9 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
                 )
             }
         }
+        if (lang != "es") {
+            moves.sortBy { it.name }
+        }
         val norm = normalizeSearch(search)
         if (norm.isEmpty()) return moves
         return moves.filter { mv ->
@@ -1311,18 +1409,24 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
 
     override fun listAbilities(generationId: Int, search: String): List<AbilityInfo> {
         val abilities = mutableListOf<AbilityInfo>()
+        val lang = activeLang
+        val abCols = if (hasAbilityDescEnCol) "id, identifier, name, name_en, description, description_en" else "id, identifier, name, name_en, description"
         db.rawQuery(
-            "SELECT id, identifier, name, name_en, description FROM abilities WHERE debut_generation_id <= ? ORDER BY name",
+            "SELECT $abCols FROM abilities WHERE debut_generation_id <= ? ORDER BY name",
             arrayOf(generationId.toString()),
         ).use { c ->
             while (c.moveToNext()) {
+                val nameEs = c.getString(2)
+                val nameEn = c.getString(3)
+                val descEs = c.getString(4) ?: ""
+                val descEn = if (hasAbilityDescEnCol && !c.isNull(5)) c.getString(5) else null
                 abilities.add(
                     AbilityInfo(
                         id = c.getInt(0),
                         identifier = c.getString(1),
-                        name = c.getString(2),
-                        nameEn = c.getString(3),
-                        description = c.getString(4) ?: "",
+                        name = if (lang == "en" && nameEn.isNotBlank()) nameEn else nameEs,
+                        nameEn = nameEn,
+                        description = if (lang == "en" && !descEn.isNullOrBlank()) descEn else descEs,
                     )
                 )
             }
@@ -1635,16 +1739,47 @@ class PokedexRepository(private val db: SQLiteDatabase) : PokedexDataSource {
         regionalOnly: Boolean,
         profileId: Int?,
     ): TrackerSummary {
-        val mons = listPokemon(
-            gameId = gameId,
-            regionalOnly = regionalOnly,
-            includeAltForms = false,
-            profileId = profileId,
+        val game = getGame(gameId)
+        val useRegional = regionalOnly && !game.isGlobalCatalog
+        val trackerGameId = if (game.isGlobalCatalog) LATEST_MAINLINE_GAME_ID else gameId
+        val args = mutableListOf(game.generationId.toString())
+        val sb = StringBuilder(
+            """
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN COALESCE(ut.caught, 0) = 1 THEN 1 ELSE 0 END) AS caught,
+                SUM(CASE WHEN COALESCE(ut.shiny_caught, 0) = 1 THEN 1 ELSE 0 END) AS shiny
+            FROM pokemon_forms pf
+            INNER JOIN pokemon_species ps ON ps.id = pf.species_id
+            INNER JOIN pokemon_gen_data pgd ON pgd.form_id = pf.id AND pgd.generation_id = ?
+            """.trimIndent()
         )
-        val total = mons.size
-        val caught = mons.count { it.caught }
-        val shiny = mons.count { it.shinyCaught }
-        return TrackerSummary(total = total, caught = caught, missing = total - caught, shiny = shiny)
+        if (useRegional) {
+            sb.append(" INNER JOIN regional_dex_entries rde ON rde.species_id = ps.id AND rde.game_id = ?")
+            args.add(gameId.toString())
+        }
+        if (profileId != null) {
+            sb.append(" LEFT JOIN profile_tracker ut ON ut.profile_id = ? AND ut.form_id = pf.id")
+            args.add(profileId.toString())
+        } else {
+            sb.append(" LEFT JOIN user_tracker ut ON ut.game_id = ? AND ut.form_id = pf.id")
+            args.add(trackerGameId.toString())
+        }
+        sb.append(" WHERE ps.id <= ? AND ps.debut_generation_id <= ? AND pf.debut_generation_id <= ? AND pf.is_default = 1")
+        args.add(game.maxSpeciesId.toString())
+        args.add(game.generationId.toString())
+        args.add(game.generationId.toString())
+
+        return db.rawQuery(sb.toString(), args.toTypedArray()).use { c ->
+            if (c.moveToFirst()) {
+                val total = c.getInt(0)
+                val caught = if (c.isNull(1)) 0 else c.getInt(1)
+                val shiny = if (c.isNull(2)) 0 else c.getInt(2)
+                TrackerSummary(total = total, caught = caught, missing = total - caught, shiny = shiny)
+            } else {
+                TrackerSummary(0, 0, 0, 0)
+            }
+        }
     }
 
     override fun listTeams(gameId: Int): List<SavedTeam> {

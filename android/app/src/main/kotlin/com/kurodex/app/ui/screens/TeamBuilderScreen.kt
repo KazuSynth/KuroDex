@@ -105,6 +105,7 @@ fun TeamBuilderScreen(
     var showSavedTeamsSheet by remember { mutableStateOf(false) }
     var showShowdownDialog by remember { mutableStateOf(false) }
 
+    val s = state.strings
     val report = state.teamReport
 
     LazyColumn(
@@ -121,7 +122,7 @@ fun TeamBuilderScreen(
     ) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Constructor Estratégico", style = MaterialTheme.typography.headlineSmall)
+                Text(s.teamBuilderTitle, style = MaterialTheme.typography.headlineSmall)
                 OutlinedTextField(
                     value = state.teamName,
                     onValueChange = viewModel::updateTeamName,
@@ -354,7 +355,9 @@ fun TeamBuilderScreen(
             pokemonList = state.allActiveCatalog,
             allFormsList = state.allFormsCatalog,
             spriteLoader = viewModel.spriteLoader,
-            title = "Elegir Pokémon (Ranura ${slotToPick + 1})",
+            title = "Pokémon #${slotToPick + 1}",
+            onlyCaughtLabel = s.onlyCaughtChip,
+            includeFormsLabel = s.includeFormsChip,
             onSelect = { viewModel.addOrReplaceTeamMember(slotToPick, it) },
             onDismiss = { pickingSlot = null },
         )

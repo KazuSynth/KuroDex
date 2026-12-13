@@ -176,6 +176,7 @@ class DsPokemonListDelegate(QStyledItemDelegate):
                 shiny=mon.shiny_caught,
                 fallback_name=mon.name,
                 accent_hex=mon.type1.color_hex,
+                async_local=True,
             )
             sx = sprite_x + (40 - pm.width()) // 2
             sy = cy - pm.height() // 2
@@ -271,6 +272,7 @@ class DsSpeciesCellDelegate(QStyledItemDelegate):
             shiny=mon.shiny_caught,
             fallback_name=mon.name,
             accent_hex=mon.type1.color_hex,
+            async_local=True,
         )
         sprite_x = rect.left() + 26
         painter.drawPixmap(sprite_x + (36 - pm.width()) // 2, cy - pm.height() // 2, pm)

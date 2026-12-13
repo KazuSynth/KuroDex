@@ -19,6 +19,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.models import AbilityInfo, GameContext, MoveInfo
 from ui_desktop.app_state import AppController
 
@@ -47,14 +48,15 @@ class EncyclopediaView(QWidget):
         pl.addWidget(self._header_lbl)
 
         self._tabs = QTabWidget()
-        self._tabs.addTab(self._build_moves_tab(), "Move Dex (Movimientos)")
-        self._tabs.addTab(self._build_abilities_tab(), "Ability Dex (Habilidades)")
-        self._tabs.addTab(self._build_natures_tab(), "Tabla de Naturalezas")
+        self._tabs.addTab(self._build_moves_tab(), tr("tab_move_dex"))
+        self._tabs.addTab(self._build_abilities_tab(), tr("tab_ability_dex"))
+        self._tabs.addTab(self._build_natures_tab(), tr("tab_natures"))
         pl.addWidget(self._tabs, stretch=1)
 
         root.addWidget(panel, stretch=1)
 
         self._ctrl.game_changed.connect(self._on_game_changed)
+        self._ctrl.language_changed.connect(self.retranslate_ui)
         self._reload_all()
 
     def _build_moves_tab(self) -> QWidget:
@@ -65,7 +67,7 @@ class EncyclopediaView(QWidget):
 
         filters = QHBoxLayout()
         self._move_search = QLineEdit()
-        self._move_search.setPlaceholderText("Buscar movimiento...")
+        self._move_search.setPlaceholderText(tr("search_move_placeholder"))
         self._move_search.textChanged.connect(self._refresh_moves)
         filters.addWidget(self._move_search, stretch=2)
 
@@ -74,16 +76,18 @@ class EncyclopediaView(QWidget):
         filters.addWidget(self._move_type_combo, stretch=1)
 
         self._move_cat_combo = QComboBox()
-        self._move_cat_combo.addItem("Categoría: Todas", "all")
-        self._move_cat_combo.addItem("Físico", "physical")
-        self._move_cat_combo.addItem("Especial", "special")
-        self._move_cat_combo.addItem("Estado", "status")
+        self._move_cat_combo.addItem(tr("cat_all"), "all")
+        self._move_cat_combo.addItem(tr("cat_physical"), "physical")
+        self._move_cat_combo.addItem(tr("cat_special"), "special")
+        self._move_cat_combo.addItem(tr("cat_status"), "status")
         self._move_cat_combo.currentIndexChanged.connect(self._refresh_moves)
         filters.addWidget(self._move_cat_combo, stretch=1)
         lay.addLayout(filters)
 
         self._moves_table = QTableWidget(0, 6)
-        self._moves_table.setHorizontalHeaderLabels(["Movimiento", "Tipo", "Categoría", "Potencia", "Precisión", "PP"])
+        self._moves_table.setHorizontalHeaderLabels(
+            [tr("col_move"), tr("col_type"), tr("col_category_full"), tr("col_power_full"), tr("col_accuracy_full"), tr("col_pp")]
+        )
         self._moves_table.verticalHeader().setVisible(False)
         self._moves_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._moves_table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -163,15 +167,43 @@ class EncyclopediaView(QWidget):
     def _on_game_changed(self, _game: GameContext) -> None:
         self._reload_all()
 
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._tabs.setTabText(0, tr("tab_move_dex"))
+        self._tabs.setTabText(1, tr("tab_ability_dex"))
+        self._tabs.setTabText(2, tr("tab_natures"))
+        self._move_search.setPlaceholderText(tr("search_move_placeholder"))
+        self._ab_search.setPlaceholderText(tr("search_ability_placeholder"))
+        self._move_cat_combo.setItemText(0, tr("cat_all"))
+        self._move_cat_combo.setItemText(1, tr("cat_physical"))
+        self._move_cat_combo.setItemText(2, tr("cat_special"))
+        self._move_cat_combo.setItemText(3, tr("cat_status"))
+        self._moves_table.setHorizontalHeaderLabels(
+            [tr("col_move"), tr("col_type"), tr("col_category_full"), tr("col_power_full"), tr("col_accuracy_full"), tr("col_pp")]
+        )
+        self._ab_table.setHorizontalHeaderLabels([tr("col_ability"), tr("col_description")])
+        self._natures_table.setHorizontalHeaderLabels(
+            [tr("col_nature"), tr("col_en_showdown"), tr("col_stat_up"), tr("col_stat_down")]
+        )
+        self._move_desc_lbl.setText(tr("move_select_hint"))
+        self._ab_holders_lbl.setText(tr("ability_select_hint"))
+        self._reload_all()
+
     def _reload_all(self) -> None:
         game = self._ctrl.active_game
-        self._header_lbl.setText(f"Enciclopedia Histórica — {game.short_name} (Gen {game.roman_generation})")
+        self._header_lbl.setText(
+            tr("encyclopedia_title", short_name=game.short_name, roman=game.roman_generation)
+        )
 
         self._move_type_combo.blockSignals(True)
+        cur_type = self._move_type_combo.currentData()
         self._move_type_combo.clear()
-        self._move_type_combo.addItem("Tipo: Todos", None)
+        self._move_type_combo.addItem(tr("filter_type1_all"), None)
         for t in self._ctrl.repo.list_types(game.generation_id):
             self._move_type_combo.addItem(t.name, t.id)
+        if cur_type is not None:
+            idx = self._move_type_combo.findData(cur_type)
+            if idx >= 0:
+                self._move_type_combo.setCurrentIndex(idx)
         self._move_type_combo.blockSignals(False)
 
         self._refresh_moves()

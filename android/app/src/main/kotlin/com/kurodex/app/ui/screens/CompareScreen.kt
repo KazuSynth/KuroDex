@@ -64,6 +64,7 @@ fun CompareScreen(
     viewModel: KuroDexViewModel,
     contentPadding: PaddingValues,
 ) {
+    val s = state.strings
     var pickingLeft by remember { mutableStateOf<Boolean?>(null) }
 
     val left = state.compareLeft
@@ -84,9 +85,9 @@ fun CompareScreen(
         ) {
             item {
                 Column {
-                    Text("Comparador Lado a Lado", style = MaterialTheme.typography.headlineSmall)
+                    Text(s.compareTitle, style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "Toca cualquier tarjeta para elegir en la lista estilo DS (incluye Regionales, Megas y Gigamax).",
+                        text = s.compareSubtitle,
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
@@ -101,6 +102,8 @@ fun CompareScreen(
                     CompareHeaderCard(
                         pokemon = left,
                         label = "Pokémon A",
+                        tapToChange = s.tapToChange,
+                        tapToPick = s.tapToPick,
                         spriteLoader = viewModel.spriteLoader,
                         onClick = { pickingLeft = true },
                         modifier = Modifier.weight(1f),
@@ -108,6 +111,8 @@ fun CompareScreen(
                     CompareHeaderCard(
                         pokemon = right,
                         label = "Pokémon B",
+                        tapToChange = s.tapToChange,
+                        tapToPick = s.tapToPick,
                         spriteLoader = viewModel.spriteLoader,
                         onClick = { pickingLeft = false },
                         modifier = Modifier.weight(1f),
@@ -118,7 +123,7 @@ fun CompareScreen(
             if (left != null && right != null) {
                 // Base Stats Comparison
                 item {
-                    SectionPanel("Comparación de Estadísticas") {
+                    SectionPanel(s.statsComparisonTitle) {
                         val rows = listOf(
                             Triple("PS", left.hp, right.hp),
                             Triple("Ataque", left.atk, right.atk),
@@ -202,9 +207,9 @@ fun CompareScreen(
                 // Abilities (Principal & Oculta) — unified clickable cards (recalculates weaknesses!)
                 if (state.activeGame.hasAbilities) {
                     item {
-                        SectionPanel("Habilidades (Principal y Oculta)") {
+                        SectionPanel(s.abilitiesSectionTitle) {
                             Text(
-                                text = "Toca cualquier habilidad para recalcular sus debilidades y resistencias:",
+                                text = s.tapAbilityHint,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary,
                             )
@@ -217,12 +222,18 @@ fun CompareScreen(
                                     CompareAbilitiesColumn(
                                         pokemon = left,
                                         selectedAbility = state.compareLeftAbility,
+                                        primaryLabel = s.abilityPrimary,
+                                        hiddenLabel = s.abilityHidden,
+                                        activeLabel = s.activeTag,
                                         onSelect = { viewModel.selectCompareAbility(true, it) },
                                         modifier = Modifier.weight(1f),
                                     )
                                     CompareAbilitiesColumn(
                                         pokemon = right,
                                         selectedAbility = state.compareRightAbility,
+                                        primaryLabel = s.abilityPrimary,
+                                        hiddenLabel = s.abilityHidden,
+                                        activeLabel = s.activeTag,
                                         onSelect = { viewModel.selectCompareAbility(false, it) },
                                         modifier = Modifier.weight(1f),
                                     )
@@ -232,12 +243,18 @@ fun CompareScreen(
                                     CompareAbilitiesColumn(
                                         pokemon = left,
                                         selectedAbility = state.compareLeftAbility,
+                                        primaryLabel = s.abilityPrimary,
+                                        hiddenLabel = s.abilityHidden,
+                                        activeLabel = s.activeTag,
                                         onSelect = { viewModel.selectCompareAbility(true, it) },
                                     )
                                     HorizontalDivider(color = CarbonBorder)
                                     CompareAbilitiesColumn(
                                         pokemon = right,
                                         selectedAbility = state.compareRightAbility,
+                                        primaryLabel = s.abilityPrimary,
+                                        hiddenLabel = s.abilityHidden,
+                                        activeLabel = s.activeTag,
                                         onSelect = { viewModel.selectCompareAbility(false, it) },
                                     )
                                 }
@@ -248,7 +265,7 @@ fun CompareScreen(
 
                 // Defensive Weaknesses & Immunities
                 item {
-                    SectionPanel("Debilidades e Inmunidades") {
+                    SectionPanel(s.weaknessesImmunitiesTitle) {
                         if (isWide) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -257,19 +274,21 @@ fun CompareScreen(
                                 CompareDefenseColumn(
                                     pokemon = left,
                                     profile = state.compareLeftProfile,
+                                    immunitiesLabel = s.immunitiesLabel,
                                     modifier = Modifier.weight(1f),
                                 )
                                 CompareDefenseColumn(
                                     pokemon = right,
                                     profile = state.compareRightProfile,
+                                    immunitiesLabel = s.immunitiesLabel,
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                         } else {
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                CompareDefenseColumn(left, state.compareLeftProfile)
+                                CompareDefenseColumn(left, state.compareLeftProfile, s.immunitiesLabel)
                                 HorizontalDivider(color = CarbonBorder)
-                                CompareDefenseColumn(right, state.compareRightProfile)
+                                CompareDefenseColumn(right, state.compareRightProfile, s.immunitiesLabel)
                             }
                         }
                     }
@@ -284,8 +303,10 @@ fun CompareScreen(
             pokemonList = state.allActiveCatalog,
             allFormsList = state.allFormsCatalog,
             spriteLoader = viewModel.spriteLoader,
-            title = if (targetSide) "Elegir Pokémon A" else "Elegir Pokémon B",
+            title = if (targetSide) "Pokémon A" else "Pokémon B",
             selectedFormId = if (targetSide) left?.formId else right?.formId,
+            onlyCaughtLabel = s.onlyCaughtChip,
+            includeFormsLabel = s.includeFormsChip,
             onSelect = { viewModel.setComparePokemon(targetSide, it) },
             onDismiss = { pickingLeft = null },
         )
@@ -296,6 +317,9 @@ fun CompareScreen(
 private fun CompareAbilitiesColumn(
     pokemon: PokemonForm,
     selectedAbility: AbilityInfo?,
+    primaryLabel: String,
+    hiddenLabel: String,
+    activeLabel: String,
     onSelect: (AbilityInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -307,13 +331,16 @@ private fun CompareAbilitiesColumn(
             fontWeight = FontWeight.SemiBold,
         )
         if (pokemon.allAbilities.isEmpty()) {
-            Text("Sin habilidades registradas.", style = MaterialTheme.typography.bodySmall, color = TextMuted)
+            Text("—", style = MaterialTheme.typography.bodySmall, color = TextMuted)
         } else {
             pokemon.allAbilities.forEach { (ab, isHidden) ->
                 ClickableAbilityCard(
                     ability = ab,
                     isHidden = isHidden,
                     selected = selectedAbility?.id == ab.id,
+                    primaryLabel = primaryLabel,
+                    hiddenLabel = hiddenLabel,
+                    activeLabel = activeLabel,
                     onClick = { onSelect(ab) },
                 )
             }
@@ -326,6 +353,7 @@ private fun CompareAbilitiesColumn(
 private fun CompareDefenseColumn(
     pokemon: PokemonForm,
     profile: DefensiveProfile?,
+    immunitiesLabel: String,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -338,7 +366,7 @@ private fun CompareDefenseColumn(
         val weaknesses = profile?.weaknesses.orEmpty()
         val immunities = profile?.immunities.orEmpty()
         if (weaknesses.isEmpty()) {
-            Text("Sin debilidades", style = MaterialTheme.typography.bodySmall, color = StatusGreen)
+            Text("—", style = MaterialTheme.typography.bodySmall, color = StatusGreen)
         } else {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -348,7 +376,7 @@ private fun CompareDefenseColumn(
             }
         }
         if (immunities.isNotEmpty()) {
-            Text("Inmunidades", style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
+            Text(immunitiesLabel, style = MaterialTheme.typography.labelSmall, color = Color(0xFF60A5FA))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -363,6 +391,8 @@ private fun CompareDefenseColumn(
 private fun CompareHeaderCard(
     pokemon: PokemonForm?,
     label: String,
+    tapToChange: String,
+    tapToPick: String,
     spriteLoader: SpriteLoader,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -413,10 +443,10 @@ private fun CompareHeaderCard(
                     pokemon.type2?.let { TypeBadge(it, compact = true) }
                 }
                 Spacer(Modifier.height(5.dp))
-                Text("Tocar para cambiar", style = MaterialTheme.typography.labelSmall, color = CrimsonAccent)
+                Text(tapToChange, style = MaterialTheme.typography.labelSmall, color = CrimsonAccent)
             } else {
                 Spacer(Modifier.height(24.dp))
-                Text("Tocar para elegir", style = MaterialTheme.typography.labelLarge, color = CrimsonAccent)
+                Text(tapToPick, style = MaterialTheme.typography.labelLarge, color = CrimsonAccent)
                 Spacer(Modifier.height(24.dp))
             }
         }

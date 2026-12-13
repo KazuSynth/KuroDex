@@ -189,7 +189,7 @@ class PokemonCardDelegate(QStyledItemDelegate):
             painter.setPen(QPen(QColor("#6b7280"), 1.3))
         painter.drawPolygon(star_poly)
 
-        # Historical sprite centered
+        # Historical sprite centered (decoded off-thread for 60 FPS scrolling!)
         sprite_size = min(84, card_rect.height() - 78)
         pm = self._sprites.get_pixmap(
             mon.sprite_path,
@@ -199,6 +199,7 @@ class PokemonCardDelegate(QStyledItemDelegate):
             shiny=False,
             fallback_name=mon.name,
             accent_hex=mon.type1.color_hex,
+            async_local=True,
         )
         sx = card_rect.x() + (card_rect.width() - pm.width()) // 2
         sy = card_rect.y() + 14 + (sprite_size - pm.height()) // 2

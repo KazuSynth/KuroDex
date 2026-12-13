@@ -17,6 +17,7 @@ from ui_desktop.qt_compat import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QPushButton,
     QSizePolicy,
@@ -26,6 +27,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.models import GameContext
 from ui_desktop.app_state import AppController, get_resource_path
 from ui_desktop.views import (
@@ -86,31 +88,21 @@ class MainWindow(QMainWindow):
         self._filter_row = self._build_filter_row()
         self._ws_lay.addWidget(self._filter_row)
 
-        # Stacked Modules
+        # Stacked Modules (lazy-initialized for fast startup on low-end Windows & Linux!)
         self._stack = QStackedWidget()
         self._pokedex_view = PokedexView(self._ctrl)
-        self._compare_view = CompareView(self._ctrl)
-        self._team_view = TeamView(self._ctrl)
-        self._encyclopedia_view = EncyclopediaView(self._ctrl)
-        self._tracker_view = TrackerView(self._ctrl)
-        self._backup_view = BackupView(self._ctrl)
-        self._help_view = HelpView()
-
-        self._stack.addWidget(self._pokedex_view)       # 0
-        self._stack.addWidget(self._compare_view)       # 1
-        self._stack.addWidget(self._team_view)          # 2
-        self._stack.addWidget(self._encyclopedia_view)  # 3
-        self._stack.addWidget(self._tracker_view)       # 4
-        self._stack.addWidget(self._backup_view)        # 5 (Respaldo)
-        self._stack.addWidget(self._help_view)          # 6 (Ayuda)
+        self._lazy_views: dict[int, QWidget] = {0: self._pokedex_view}
+        self._stack.addWidget(self._pokedex_view)  # 0
+        for _ in range(1, 7):
+            self._stack.addWidget(QWidget())       # 1..6 lightweight placeholders until visited
         self._ws_lay.addWidget(self._stack, stretch=1)
 
         root_lay.addWidget(workspace, stretch=1)
 
-        # 150ms Debounced Instant Search
+        # 200ms Debounced Instant Search
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
-        self._search_timer.setInterval(150)
+        self._search_timer.setInterval(200)
         self._search_timer.timeout.connect(self._apply_top_filters)
 
         # Owned toast auto-clear timer
@@ -123,8 +115,11 @@ class MainWindow(QMainWindow):
         self._pokedex_view.quick_type_changed.connect(self._sync_type1_combo_from_quick_tab)
         self._pokedex_view.compact_detail_visibility_changed.connect(self._on_compact_detail_visibility)
         self._ctrl.game_changed.connect(self._on_game_changed)
+        self._ctrl.language_changed.connect(self._on_language_changed)
         self._ctrl.status_message.connect(self._show_status_message)
         self._ctrl.compare_requested.connect(self._on_compare_requested)
+        self._ctrl.add_to_team_requested.connect(self._on_lazy_add_to_team)
+        self._ctrl.add_member_to_team_requested.connect(self._on_lazy_add_member_to_team)
 
         # Keyboard shortcuts
         self._setup_shortcuts()
@@ -136,6 +131,56 @@ class MainWindow(QMainWindow):
         self._nav_buttons[0].setChecked(True)
         self._switch_module(0)
         self._apply_responsive_mode(self.width() < COMPACT_WIDTH_THRESHOLD)
+
+    def _ensure_module(self, idx: int) -> QWidget:
+        existing = self._lazy_views.get(idx)
+        if existing is not None:
+            return existing
+        if idx == 1:
+            view: QWidget = CompareView(self._ctrl)
+        elif idx == 2:
+            view = TeamView(self._ctrl)
+        elif idx == 3:
+            view = EncyclopediaView(self._ctrl)
+        elif idx == 4:
+            view = TrackerView(self._ctrl)
+        elif idx == 5:
+            view = BackupView(self._ctrl)
+        else:
+            view = HelpView()
+
+        old_placeholder = self._stack.widget(idx)
+        self._stack.removeWidget(old_placeholder)
+        old_placeholder.deleteLater()
+        self._stack.insertWidget(idx, view)
+        self._lazy_views[idx] = view
+        if hasattr(view, "set_compact_mode") and self._compact_mode is not None:
+            view.set_compact_mode(bool(self._compact_mode))
+        return view
+
+    @property
+    def _compare_view(self) -> CompareView:
+        return self._ensure_module(1)  # type: ignore[return-value]
+
+    @property
+    def _team_view(self) -> TeamView:
+        return self._ensure_module(2)  # type: ignore[return-value]
+
+    @property
+    def _encyclopedia_view(self) -> EncyclopediaView:
+        return self._ensure_module(3)  # type: ignore[return-value]
+
+    @property
+    def _tracker_view(self) -> TrackerView:
+        return self._ensure_module(4)  # type: ignore[return-value]
+
+    @property
+    def _backup_view(self) -> BackupView:
+        return self._ensure_module(5)  # type: ignore[return-value]
+
+    @property
+    def _help_view(self) -> HelpView:
+        return self._ensure_module(6)  # type: ignore[return-value]
 
     def _make_rounded_logo(self, size: int) -> QPixmap:
         icon_path = get_resource_path("ui_desktop/assets/kurodex_icon.png")
@@ -167,12 +212,21 @@ class MainWindow(QMainWindow):
         self._nav_buttons: list[QToolButton] = []
         self._nav_labels: list[str] = []
 
+        self._nav_keys = [
+            "nav_pokedex",
+            "nav_compare",
+            "nav_team",
+            "nav_encyclopedia",
+            "nav_tracker",
+            "nav_backup",
+            "nav_help",
+        ]
         main_specs = [
-            (0, "pokedex", "Pokédex"),
-            (1, "compare", "Comparar"),
-            (2, "team", "Equipos"),
-            (3, "encyclopedia", "Enciclopedia"),
-            (4, "tracker", "Progreso\nCaptura"),
+            (0, "pokedex", tr("nav_pokedex")),
+            (1, "compare", tr("nav_compare")),
+            (2, "team", tr("nav_team")),
+            (3, "encyclopedia", tr("nav_encyclopedia")),
+            (4, "tracker", tr("nav_tracker")),
         ]
         for idx, icon_name, label in main_specs:
             btn = self._make_rail_button(idx, icon_name, label)
@@ -180,15 +234,49 @@ class MainWindow(QMainWindow):
 
         self._rail_lay.addStretch()
 
+        # Quick Language Switcher Button (Auto / ES / PT-BR / EN)
+        self._lang_btn = QToolButton()
+        self._lang_btn.setProperty("railNav", True)
+        self._lang_btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+        self._lang_btn.setIcon(make_svg_icon("globe", "#e5e7eb", 20))
+        self._lang_btn.setIconSize(QSize(20, 20))
+        self._lang_btn.setText(self._lang_button_label())
+        self._lang_btn.setToolTip(tr("lang_dialog_title"))
+        self._lang_btn.setFixedWidth(78)
+        self._lang_btn.setMinimumHeight(50)
+        self._lang_btn.setCursor(Qt.PointingHandCursor)
+        self._lang_btn.clicked.connect(self._show_language_menu)
+        self._rail_lay.addWidget(self._lang_btn)
+
         util_specs = [
-            (5, "backup", "Respaldo"),
-            (6, "help", "Ayuda"),
+            (5, "backup", tr("nav_backup")),
+            (6, "help", tr("nav_help")),
         ]
         for idx, icon_name, label in util_specs:
             btn = self._make_rail_button(idx, icon_name, label)
             self._rail_lay.addWidget(btn)
 
         return rail
+
+    def _lang_button_label(self) -> str:
+        code = self._ctrl.active_language
+        short = {"es": "ES", "pt_BR": "PT-BR", "en": "EN"}.get(code, "ES")
+        return f"{tr('nav_language')}\n{short}"
+
+    def _show_language_menu(self) -> None:
+        menu = QMenu(self)
+        cur_pref = self._ctrl.language_preference
+        options = [
+            ("auto", tr("lang_auto")),
+            ("es", tr("lang_es")),
+            ("pt_BR", tr("lang_pt_BR")),
+            ("en", tr("lang_en")),
+        ]
+        for pref_key, label in options:
+            act = menu.addAction(f"✓ {label}" if pref_key == cur_pref else f"   {label}")
+            act.triggered.connect(lambda _c=False, p=pref_key: self._ctrl.set_language(p))
+        pos = self._lang_btn.mapToGlobal(self._lang_btn.rect().topRight())
+        menu.exec(pos)
 
     def _make_rail_button(self, idx: int, icon_name: str, label: str) -> QToolButton:
         btn = QToolButton()
@@ -216,17 +304,17 @@ class MainWindow(QMainWindow):
         self._top_grid.setHorizontalSpacing(10)
         self._top_grid.setVerticalSpacing(6)
 
-        self._game_combo = SearchableComboBox("Filtrar por generación...")
+        self._game_combo = SearchableComboBox(tr("gen_filter_placeholder"))
         self._game_combo.setObjectName("gameSelector")
         self._game_combo.setMinimumWidth(220)
         self._game_combo.currentIndexChanged.connect(self._on_game_combo_changed)
 
-        self._gen_badge = QLabel("GLOBAL")
+        self._gen_badge = QLabel(tr("badge_global"))
         self._gen_badge.setProperty("role", "genBadge")
         self._gen_badge.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
 
         self._search_input = QLineEdit()
-        self._search_input.setPlaceholderText("Buscar por #número, nombre, tipo o habilidad... (Ctrl+F)")
+        self._search_input.setPlaceholderText(tr("search_placeholder"))
         self._search_input.setClearButtonEnabled(True)
         self._search_input.setMinimumWidth(180)
         self._search_input.textChanged.connect(lambda _t: self._search_timer.start())
@@ -273,30 +361,17 @@ class MainWindow(QMainWindow):
         self._type2_combo.currentIndexChanged.connect(self._apply_top_filters)
 
         self._rarity_combo = QComboBox()
-        self._rarity_combo.addItem("Rareza: Todos", "all")
-        self._rarity_combo.addItem("Común", "common")
-        self._rarity_combo.addItem("Legendario", "legendary")
-        self._rarity_combo.addItem("Singular", "mythical")
-        self._rarity_combo.addItem("Paradoja", "paradox")
         self._rarity_combo.currentIndexChanged.connect(self._apply_top_filters)
 
         self._caught_combo = QComboBox()
-        self._caught_combo.addItem("Capturados: Todos", "all")
-        self._caught_combo.addItem("Capturados", "caught")
-        self._caught_combo.addItem("Faltantes", "missing")
-        self._caught_combo.addItem("Variocolor (Shiny)", "shiny")
         self._caught_combo.currentIndexChanged.connect(self._apply_top_filters)
 
         self._form_filter_combo = QComboBox()
-        self._form_filter_combo.addItem("Formas: Base", "default")
-        self._form_filter_combo.addItem("Todas las formas", "all")
-        self._form_filter_combo.addItem("Regionales (Alola/Galar/Hisui/Paldea)", "regional")
-        self._form_filter_combo.addItem("Megaevoluciones / Primigenias", "mega")
-        self._form_filter_combo.addItem("Gigamax / Dinamax Infinito", "gmax")
-        self._form_filter_combo.addItem("Otras formas especiales", "special")
         self._form_filter_combo.currentIndexChanged.connect(self._apply_top_filters)
 
-        self._clear_btn = QPushButton("Limpiar filtros")
+        self._populate_static_filter_combos()
+
+        self._clear_btn = QPushButton(tr("clear_filters"))
         self._clear_btn.setCursor(Qt.PointingHandCursor)
         self._clear_btn.clicked.connect(self._clear_filters)
 
@@ -365,6 +440,9 @@ class MainWindow(QMainWindow):
                 btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
                 btn.setFixedWidth(48)
                 btn.setMinimumHeight(44)
+            self._lang_btn.setToolButtonStyle(Qt.ToolButtonIconOnly)
+            self._lang_btn.setFixedWidth(48)
+            self._lang_btn.setMinimumHeight(40)
             self._ws_lay.setContentsMargins(10, 8, 10, 8)
             self._ws_lay.setSpacing(8)
         else:
@@ -378,16 +456,19 @@ class MainWindow(QMainWindow):
                 btn.setText(label)
                 btn.setFixedWidth(78)
                 btn.setMinimumHeight(58)
+            self._lang_btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            self._lang_btn.setText(self._lang_button_label())
+            self._lang_btn.setFixedWidth(78)
+            self._lang_btn.setMinimumHeight(50)
             self._ws_lay.setContentsMargins(14, 12, 14, 12)
             self._ws_lay.setSpacing(10)
 
         self._layout_top_bar(compact)
         self._layout_filter_row(compact)
 
-        self._pokedex_view.set_compact_mode(compact)
-        self._compare_view.set_compact_mode(compact)
-        self._team_view.set_compact_mode(compact)
-        self._tracker_view.set_compact_mode(compact)
+        for view in self._lazy_views.values():
+            if hasattr(view, "set_compact_mode"):
+                view.set_compact_mode(compact)
 
     def _setup_shortcuts(self) -> None:
         QShortcut(QKeySequence("Ctrl+F"), self, activated=self._focus_search)
@@ -430,12 +511,75 @@ class MainWindow(QMainWindow):
             self._switch_module(idx)
 
     def _switch_module(self, idx: int) -> None:
+        self._ensure_module(idx)
         self._stack.setCurrentIndex(idx)
         self._filter_row.setVisible(idx == 0)
         self._search_input.setVisible(idx == 0)
         self._top_spacer.setVisible(idx != 0 and not bool(self._compact_mode))
         if idx == 4:
             self._tracker_view.refresh()
+
+    def _populate_static_filter_combos(self) -> None:
+        cur_rarity = self._rarity_combo.currentData() or "all"
+        self._rarity_combo.blockSignals(True)
+        self._rarity_combo.clear()
+        for label_key, val in (
+            ("filter_rarity_all", "all"),
+            ("rarity_common", "common"),
+            ("rarity_legendary", "legendary"),
+            ("rarity_mythical", "mythical"),
+            ("rarity_paradox", "paradox"),
+        ):
+            self._rarity_combo.addItem(tr(label_key), val)
+        r_idx = self._rarity_combo.findData(cur_rarity)
+        self._rarity_combo.setCurrentIndex(max(0, r_idx))
+        self._rarity_combo.blockSignals(False)
+
+        cur_caught = self._caught_combo.currentData() or "all"
+        self._caught_combo.blockSignals(True)
+        self._caught_combo.clear()
+        for label_key, val in (
+            ("filter_caught_all", "all"),
+            ("filter_caught", "caught"),
+            ("filter_missing", "missing"),
+            ("filter_shiny", "shiny"),
+        ):
+            self._caught_combo.addItem(tr(label_key), val)
+        c_idx = self._caught_combo.findData(cur_caught)
+        self._caught_combo.setCurrentIndex(max(0, c_idx))
+        self._caught_combo.blockSignals(False)
+
+        cur_form = self._form_filter_combo.currentData() or "default"
+        self._form_filter_combo.blockSignals(True)
+        self._form_filter_combo.clear()
+        for label_key, val in (
+            ("filter_forms_default", "default"),
+            ("filter_forms_all", "all"),
+            ("filter_forms_regional", "regional"),
+            ("filter_forms_mega", "mega"),
+            ("filter_forms_gmax", "gmax"),
+            ("filter_forms_special", "special"),
+        ):
+            self._form_filter_combo.addItem(tr(label_key), val)
+        f_idx = self._form_filter_combo.findData(cur_form)
+        self._form_filter_combo.setCurrentIndex(max(0, f_idx))
+        self._form_filter_combo.blockSignals(False)
+
+    def _on_language_changed(self, _lang: str) -> None:
+        self._nav_labels = [tr(k) for k in self._nav_keys]
+        for btn, label in zip(self._nav_buttons, self._nav_labels):
+            btn.setToolTip(label.replace("\n", " "))
+            if not bool(self._compact_mode):
+                btn.setText(label)
+        self._lang_btn.setToolTip(tr("lang_dialog_title"))
+        if not bool(self._compact_mode):
+            self._lang_btn.setText(self._lang_button_label())
+        self._search_input.setPlaceholderText(tr("search_placeholder"))
+        self._clear_btn.setText(tr("clear_filters"))
+        self._populate_game_selector()
+        self._update_context_indicators(self._ctrl.active_game)
+        self._populate_type_filters(self._ctrl.active_game.generation_id)
+        self._populate_static_filter_combos()
 
     def _populate_game_selector(self) -> None:
         self._game_combo.blockSignals(True)
@@ -451,20 +595,34 @@ class MainWindow(QMainWindow):
 
     def _populate_type_filters(self, generation_id: int) -> None:
         types = self._ctrl.repo.list_types(generation_id)
-        for combo, prefix in ((self._type1_combo, "Tipo: Todos"), (self._type2_combo, "Tipo 2: Todos")):
+        for combo, prefix in (
+            (self._type1_combo, tr("filter_type1_all")),
+            (self._type2_combo, tr("filter_type2_all")),
+        ):
+            prev_val = combo.currentData()
             combo.blockSignals(True)
             combo.clear()
             combo.addItem(prefix, None)
             for t in types:
                 combo.addItem(t.name, t.id)
+            idx = combo.findData(prev_val)
+            combo.setCurrentIndex(max(0, idx))
             combo.blockSignals(False)
 
     def _update_context_indicators(self, game: GameContext) -> None:
-        self._gen_badge.setText("GLOBAL" if game.is_global_catalog else f"GEN {game.roman_generation}")
+        self._gen_badge.setText(tr("badge_global") if game.is_global_catalog else tr("badge_gen", roman=game.roman_generation))
 
     def _on_compare_requested(self, species_id: int, game_id: int) -> None:
         self._select_nav(1)
         self._compare_view.load_species_into_left(species_id, game_id)
+
+    def _on_lazy_add_to_team(self, pokemon, ability) -> None:
+        if 2 not in self._lazy_views:
+            self._team_view.add_pokemon_to_next_slot(pokemon, ability)
+
+    def _on_lazy_add_member_to_team(self, member) -> None:
+        if 2 not in self._lazy_views:
+            self._team_view.add_member_to_next_slot(member)
 
     def _on_game_combo_changed(self, idx: int) -> None:
         if idx < 0:

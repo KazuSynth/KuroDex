@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from core.i18n import localize_learn_method, localize_move_category
+
 
 @dataclass(frozen=True, slots=True)
 class GameContext:
@@ -79,11 +81,7 @@ class MoveInfo:
 
     @property
     def category_es(self) -> str:
-        return {
-            "physical": "Físico",
-            "special": "Especial",
-            "status": "Estado",
-        }.get(self.category, self.category)
+        return localize_move_category(self.category)
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,12 +94,7 @@ class LearnsetEntry:
 
     @property
     def method_es(self) -> str:
-        return {
-            "level-up": "Nivel",
-            "machine": "MT / MO",
-            "egg": "Huevo",
-            "tutor": "Tutor",
-        }.get(self.method, self.method)
+        return localize_learn_method(self.method)
 
     @property
     def level_display(self) -> str:

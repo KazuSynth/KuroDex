@@ -1,5 +1,19 @@
 """Pure-Python historical Pokédex domain engine (zero Qt/GUI imports for Android portability)."""
 
+from core.i18n import (
+    LANGUAGE_DISPLAY_NAMES,
+    SUPPORTED_LANGUAGES,
+    detect_system_language,
+    get_active_language,
+    get_language_preference,
+    localize_form_name,
+    localize_generation_meta,
+    localize_nature_name,
+    localize_type_name,
+    resolve_language,
+    set_language_preference,
+    tr,
+)
 from core.models import (
     AbilityInfo,
     DefensiveProfile,
@@ -28,6 +42,8 @@ from core.type_engine import TypeEngine
 
 __all__ = [
     "ALL_GAMES_ID",
+    "LANGUAGE_DISPLAY_NAMES",
+    "SUPPORTED_LANGUAGES",
     "AbilityInfo",
     "DefensiveProfile",
     "EncounterEntry",
@@ -50,6 +66,16 @@ __all__ = [
     "TrackerProfile",
     "TypeEngine",
     "TypeInfo",
+    "detect_system_language",
     "export_showdown",
+    "get_active_language",
+    "get_language_preference",
     "import_showdown",
+    "localize_form_name",
+    "localize_generation_meta",
+    "localize_nature_name",
+    "localize_type_name",
+    "resolve_language",
+    "set_language_preference",
+    "tr",
 ]

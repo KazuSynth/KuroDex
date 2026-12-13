@@ -5,6 +5,7 @@ import com.kurodex.app.domain.engine.SpriteCandidatePlanner
 import com.kurodex.app.domain.engine.TeamAnalyzer
 import com.kurodex.app.domain.engine.TypeEngine
 import com.kurodex.app.domain.engine.classifyRole
+import com.kurodex.app.domain.i18n.KuroI18n
 import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.GameContext
 import com.kurodex.app.domain.model.MoveInfo
@@ -253,5 +254,40 @@ class DomainEngineTest {
         assertEquals("gmax", gmax.formCategory)
         assertEquals("regional", regional.formCategory)
         assertEquals("special", special.formCategory)
+    }
+
+    @Test
+    fun i18nAutoDetectionAndTranslationsWork() {
+        assertEquals("pt_BR", KuroI18n.detectDeviceLanguage("pt-BR"))
+        assertEquals("pt_BR", KuroI18n.detectDeviceLanguage("pt_PT"))
+        assertEquals("en", KuroI18n.detectDeviceLanguage("en-US"))
+        assertEquals("es", KuroI18n.detectDeviceLanguage("es-MX"))
+        assertEquals("es", KuroI18n.detectDeviceLanguage("ja-JP"))
+
+        assertEquals("pt_BR", KuroI18n.resolveLanguage("auto", "pt-BR"))
+        assertEquals("en", KuroI18n.resolveLanguage("en", "pt-BR"))
+        assertEquals("pt_BR", KuroI18n.resolveLanguage("pt_BR", "en-US"))
+
+        assertEquals("Fogo", KuroI18n.localizeTypeName("fire", "Fuego", "Fire", "pt_BR"))
+        assertEquals("Fire", KuroI18n.localizeTypeName("fire", "Fuego", "Fire", "en"))
+        assertEquals("Fuego", KuroI18n.localizeTypeName("fire", "Fuego", "Fire", "es"))
+
+        assertEquals("Firme", KuroI18n.localizeNatureName("adamant", "Firme", "Adamant", "pt_BR"))
+        assertEquals("Adamant", KuroI18n.localizeNatureName("adamant", "Firme", "Adamant", "en"))
+
+        assertEquals("Alolan Form", KuroI18n.localizeFormName("Forma de Alola", "en"))
+        assertEquals("Gigantamax", KuroI18n.localizeFormName("Forma Gigamax", "pt_BR"))
+
+        assertEquals("Geração V — Unova", KuroI18n.localizeGenerationMeta(5, false, "pt_BR").first)
+        assertEquals("Generation V — Unova", KuroI18n.localizeGenerationMeta(5, false, "en").first)
+        assertEquals("Equipes", KuroI18n.strings("pt_BR").navTeams)
+        assertEquals("Teams", KuroI18n.strings("en").navTeams)
+
+        assertEquals("Physical", KuroI18n.localizeMoveCategory("physical", "en"))
+        assertEquals("Status", KuroI18n.localizeMoveCategory("status", "pt_BR"))
+        assertEquals("Estado", KuroI18n.localizeMoveCategory("status", "es"))
+        assertEquals("Lv. 15", KuroI18n.localizeLevelDisplay("level-up", 15, "en"))
+        assertEquals("Ovo", KuroI18n.localizeLevelDisplay("egg", 0, "pt_BR"))
+        assertEquals("Egg", KuroI18n.localizeLevelDisplay("egg", 0, "en"))
     }
 }

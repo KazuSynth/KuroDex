@@ -24,6 +24,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.models import AbilityInfo, GameContext, LearnsetEntry, PokemonForm
 from ui_desktop.app_state import AppController
 from ui_desktop.widgets.controls import (
@@ -89,9 +90,9 @@ class PokemonDetailPanel(QFrame):
         root.setSpacing(10)
 
         # ---- Compact-Mode Back Bar (visible ONLY in split-screen tiling WM) ----
-        self._back_btn = QPushButton("← Volver al catálogo")
+        self._back_btn = QPushButton(tr("back_to_catalog"))
         self._back_btn.setCursor(Qt.PointingHandCursor)
-        self._back_btn.setToolTip("Regresar a la lista de Pokémon (Esc)")
+        self._back_btn.setToolTip(tr("back_to_catalog"))
         self._back_btn.clicked.connect(self.back_requested.emit)
         self._back_btn.hide()
         root.addWidget(self._back_btn, alignment=Qt.AlignLeft)
@@ -102,7 +103,7 @@ class PokemonDetailPanel(QFrame):
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
-        self._name_lbl = QLabel("Selecciona un Pokémon")
+        self._name_lbl = QLabel(tr("select_pokemon_prompt"))
         self._name_lbl.setProperty("role", "detailName")
         self._name_lbl.setWordWrap(True)
         self._genus_lbl = QLabel("")
@@ -111,7 +112,7 @@ class PokemonDetailPanel(QFrame):
         title_col.addWidget(self._genus_lbl)
         top_title.addLayout(title_col, stretch=1)
 
-        self._shiny_btn = QPushButton("Normal / Shiny")
+        self._shiny_btn = QPushButton(tr("shiny_normal_btn"))
         self._shiny_btn.setCheckable(True)
         self._shiny_btn.setProperty("variant", "togglePill")
         self._shiny_btn.setToolTip("Alternar forma Normal / Variocolor (Atajo: S)")
@@ -144,11 +145,11 @@ class PokemonDetailPanel(QFrame):
         v_lay = QHBoxLayout(self._version_bar)
         v_lay.setContentsMargins(0, 0, 0, 0)
         v_lay.setSpacing(8)
-        v_lbl = QLabel("Generación:")
-        v_lbl.setProperty("role", "muted")
-        self._version_combo = SearchableComboBox("Filtrar generación...")
+        self._v_lbl = QLabel(tr("generation_label"))
+        self._v_lbl.setProperty("role", "muted")
+        self._version_combo = SearchableComboBox(tr("gen_filter_placeholder"))
         self._version_combo.currentIndexChanged.connect(self._on_version_combo_changed)
-        v_lay.addWidget(v_lbl)
+        v_lay.addWidget(self._v_lbl)
         v_lay.addWidget(self._version_combo, stretch=1)
         root.addWidget(self._version_bar)
         self._version_bar.hide()
@@ -262,20 +263,30 @@ class PokemonDetailPanel(QFrame):
         method_bar.setSpacing(4)
         self._method_group = QButtonGroup(self)
         self._method_group.setExclusive(True)
-        for key, label in (("all", "Todos"), ("level-up", "Nivel"), ("machine", "MT/MO"), ("egg", "Huevo"), ("tutor", "Tutor")):
-            mbtn = QPushButton(label)
+        self._method_buttons: dict[str, QPushButton] = {}
+        for key, tr_key in (
+            ("all", "method_all"),
+            ("level-up", "method_level"),
+            ("machine", "method_machine"),
+            ("egg", "method_egg"),
+            ("tutor", "method_tutor"),
+        ):
+            mbtn = QPushButton(tr(tr_key))
             mbtn.setCheckable(True)
             mbtn.setProperty("variant", "chip")
             if key == "level-up":
                 mbtn.setChecked(True)
             mbtn.clicked.connect(lambda _c=False, k=key: self._render_learnset_table(k))
             self._method_group.addButton(mbtn)
+            self._method_buttons[key] = mbtn
             method_bar.addWidget(mbtn)
         method_bar.addStretch()
         moves_lay.addLayout(method_bar)
 
         self._moves_table = QTableWidget(0, 6)
-        self._moves_table.setHorizontalHeaderLabels(["Nv.", "Movimiento", "Tipo", "Cat.", "Pot.", "Prec."])
+        self._moves_table.setHorizontalHeaderLabels(
+            [tr("col_lvl"), tr("col_move"), tr("col_type"), tr("col_cat"), tr("col_pow"), tr("col_acc")]
+        )
         self._moves_table.verticalHeader().setVisible(False)
         self._moves_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._moves_table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -396,6 +407,41 @@ class PokemonDetailPanel(QFrame):
 
         self._ctrl.sprites.sprite_loaded.connect(self._on_sprite_loaded)
         self._ctrl.tracker_updated.connect(self._on_tracker_updated)
+        self._ctrl.language_changed.connect(self.retranslate_ui)
+
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._back_btn.setText(tr("back_to_catalog"))
+        self._shiny_btn.setText(tr("shiny_active_btn") if self._shiny_mode else tr("shiny_normal_btn"))
+        self._v_lbl.setText(tr("generation_label"))
+        self._weak_title.setText(tr("weaknesses_title"))
+        self._resist_title.setText(tr("resistances_title"))
+        self._tabs.setTabText(0, tr("tab_moves"))
+        self._tabs.setTabText(1, tr("tab_locations"))
+        self._tabs.setTabText(2, tr("tab_biology"))
+        for key, tr_key in (
+            ("all", "method_all"),
+            ("level-up", "method_level"),
+            ("machine", "method_machine"),
+            ("egg", "method_egg"),
+            ("tutor", "method_tutor"),
+        ):
+            if key in self._method_buttons:
+                self._method_buttons[key].setText(tr(tr_key))
+        self._moves_table.setHorizontalHeaderLabels(
+            [tr("col_lvl"), tr("col_move"), tr("col_type"), tr("col_cat"), tr("col_pow"), tr("col_acc")]
+        )
+        self._enc_table.setHorizontalHeaderLabels(
+            [tr("col_location"), tr("col_method"), tr("col_level"), tr("col_chance")]
+        )
+        self._add_team_btn.setText(tr("add_to_team_btn"))
+        self._version_combo_ids = []
+        self._form_combo_ids = []
+        if self._current is not None:
+            reloaded = self._ctrl.repo.get_pokemon_form(
+                self._current.form_id, self._detail_game.id, profile_id=self._ctrl.active_profile_id
+            )
+            if reloaded is not None:
+                self.set_pokemon(reloaded, override_game_id=self._detail_game.id, keep_shiny=True)
 
     def set_compact_mode(self, compact: bool) -> None:
         self._back_btn.setVisible(compact)
@@ -718,9 +764,7 @@ class PokemonDetailPanel(QFrame):
         self._moves_table.clearSpans()
         if not entries:
             self._moves_table.setRowCount(1)
-            msg = QTableWidgetItem(
-                f"Sin movimientos registrados en {self._detail_game.short_name}. Cambia la versión arriba para ver otra entrega."
-            )
+            msg = QTableWidgetItem(tr("no_moves_msg", short_name=self._detail_game.short_name))
             msg.setForeground(QColor("#9ca3af"))
             self._moves_table.setItem(0, 0, msg)
             self._moves_table.setSpan(0, 0, 1, 6)
@@ -910,6 +954,11 @@ class PokemonDetailPanel(QFrame):
                 game_id=self._detail_game.id,
             )
 
+    def _on_catalog_sprite_loaded(self, _rel_path: str) -> None:
+        vp = self._list_view.viewport()
+        if vp is not None:
+            vp.update()
+
     def _on_tracker_updated(self, form_id: int, caught: bool, shiny_caught: bool) -> None:
         if self._current is not None and self._current.form_id == form_id:
             self._current.caught = caught
@@ -999,7 +1048,9 @@ class PokedexView(QWidget):
         self._list_view.setResizeMode(QListView.Adjust)
         self._list_view.setMovement(QListView.Static)
         self._list_view.setUniformItemSizes(True)
-        self._list_view.setSpacing(2)
+        self._list_view.setLayoutMode(QListView.Batched)
+        self._list_view.setBatchSize(32)
+        self._list_view.setSpacing(4)
         self._list_view.setWrapping(True)
         self._list_view.setSelectionMode(QAbstractItemView.SingleSelection)
         self._list_view.setMouseTracking(True)
@@ -1021,7 +1072,8 @@ class PokedexView(QWidget):
         self._ctrl.profile_changed.connect(lambda _p: self.refresh_catalog())
         self._ctrl.tracker_updated.connect(self._on_tracker_updated)
         self._ctrl.grid_columns_changed.connect(self._recalc_card_sizes)
-        self._ctrl.sprites.sprite_loaded.connect(lambda _p: self._list_view.viewport().update())
+        self._ctrl.language_changed.connect(self.retranslate_ui)
+        self._ctrl.sprites.sprite_loaded.connect(self._on_catalog_sprite_loaded)
 
         self._rebuild_quick_type_tabs()
         self.refresh_catalog()
@@ -1088,17 +1140,20 @@ class PokedexView(QWidget):
         self._recalc_card_sizes()
 
     def _recalc_card_sizes(self, _cols: int | None = None) -> None:
-        avail_w = max(280, self._list_view.viewport().width() - 14)
+        avail_w = max(280, self._list_view.viewport().width() - 16)
         if self._compact:
-            cols = max(2, min(4, avail_w // 155))
+            cols = max(2, min(3, avail_w // 185))
         else:
             cols = self._ctrl.grid_columns
-        cell_w = max(136, avail_w // cols)
-        card_w = cell_w - 4
-        card_h = max(164, min(196, int(card_w * 0.96)))
+        cell_w = max(152, avail_w // cols)
+        card_w = cell_w - 6
+        card_h = max(172, min(204, int(card_w * 0.94)))
         self._delegate.set_card_size(QSize(card_w, card_h))
-        self._list_view.setGridSize(QSize(cell_w, card_h + 4))
-        self._list_view.doItemsLayout()
+        self._list_view.setGridSize(QSize(cell_w, card_h + 6))
+
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._rebuild_quick_type_tabs()
+        self.refresh_catalog()
 
     def apply_filters(
         self,
@@ -1139,7 +1194,7 @@ class PokedexView(QWidget):
                 w.deleteLater()
         self._type_tab_buttons.clear()
 
-        all_btn = QPushButton("Todos")
+        all_btn = QPushButton(tr("tab_all"))
         all_btn.setCheckable(True)
         all_btn.setChecked(self._filter_type1 is None)
         all_btn.setProperty("variant", "chip")
@@ -1191,7 +1246,7 @@ class PokedexView(QWidget):
         game = self._ctrl.active_game
         self._delegate.set_generation_id(game.generation_id)
         self._scope_btn.setVisible(not game.is_global_catalog)
-        self._title_lbl.setText(f"Catálogo de Especies — {game.region_title}")
+        self._title_lbl.setText(tr("catalog_title", region=game.region_title))
 
         items = self._ctrl.repo.list_pokemon(
             game.id,
@@ -1206,8 +1261,8 @@ class PokedexView(QWidget):
             profile_id=self._ctrl.active_profile_id,
         )
         self._model.set_items(items)
-        unit = "especies registradas" if self._filter_form == "default" else "formas registradas"
-        self._counter_lbl.setText(f"{len(items)} {unit}")
+        counter_key = "counter_species" if self._filter_form == "default" else "counter_forms"
+        self._counter_lbl.setText(tr(counter_key, count=len(items)))
         self._recalc_card_sizes()
 
         if items:
@@ -1242,6 +1297,11 @@ class PokedexView(QWidget):
         if mon is not None:
             self._detail.set_pokemon(mon)
             self._ctrl.select_pokemon(mon)
+
+    def _on_catalog_sprite_loaded(self, _rel_path: str) -> None:
+        vp = self._list_view.viewport()
+        if vp is not None:
+            vp.update()
 
     def _on_tracker_updated(self, form_id: int, caught: bool, shiny_caught: bool) -> None:
         self._model.update_caught_state(form_id, caught, shiny_caught)

@@ -61,20 +61,23 @@ private data class NavItem(
     val icon: ImageVector,
 )
 
-private val NAV_ITEMS = listOf(
-    NavItem(KuroTab.POKEDEX, "Pokédex", Icons.Rounded.CatchingPokemon),
-    NavItem(KuroTab.TEAM, "Equipos", Icons.Rounded.Groups),
-    NavItem(KuroTab.COMPARE, "Comparar", Icons.AutoMirrored.Rounded.CompareArrows),
-    NavItem(KuroTab.TRACKER, "Progreso", Icons.Rounded.TaskAlt),
-    NavItem(KuroTab.MORE, "Más", Icons.AutoMirrored.Rounded.MenuBook),
-)
-
 @Composable
 fun KuroDexApp(
     viewModel: KuroDexViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val s = state.strings
     val snackbarHostState = remember { SnackbarHostState() }
+
+    val navItems = remember(s) {
+        listOf(
+            NavItem(KuroTab.POKEDEX, s.navPokedex, Icons.Rounded.CatchingPokemon),
+            NavItem(KuroTab.TEAM, s.navTeams, Icons.Rounded.Groups),
+            NavItem(KuroTab.COMPARE, s.navCompare, Icons.AutoMirrored.Rounded.CompareArrows),
+            NavItem(KuroTab.TRACKER, s.navTracker, Icons.Rounded.TaskAlt),
+            NavItem(KuroTab.MORE, s.navMore, Icons.AutoMirrored.Rounded.MenuBook),
+        )
+    }
 
     LaunchedEffect(state.snackbarMessage) {
         val msg = state.snackbarMessage ?: return@LaunchedEffect
@@ -83,7 +86,7 @@ fun KuroDexApp(
     }
 
     if (state.isInitializing) {
-        KuroSplashLoading()
+        KuroSplashLoading(loadingText = s.splashLoading)
         return
     }
 
@@ -96,7 +99,7 @@ fun KuroDexApp(
             contentAlignment = Alignment.Center,
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Error al inicializar KuroDex", style = MaterialTheme.typography.titleLarge, color = CrimsonAccent)
+                Text(s.initErrorTitle, style = MaterialTheme.typography.titleLarge, color = CrimsonAccent)
                 Text(state.initError.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
             }
         }
@@ -124,7 +127,7 @@ fun KuroDexApp(
                     contentColor = TextPrimary,
                     tonalElevation = 0.dp,
                 ) {
-                    NAV_ITEMS.forEach { item ->
+                    navItems.forEach { item ->
                         val selected = state.activeTab == item.tab
                         NavigationBarItem(
                             selected = selected,
@@ -155,7 +158,7 @@ fun KuroDexApp(
 }
 
 @Composable
-private fun KuroSplashLoading() {
+private fun KuroSplashLoading(loadingText: String) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -177,7 +180,7 @@ private fun KuroSplashLoading() {
             Text("KuroDex", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Preparando enciclopedia KuroDex...",
+                text = loadingText,
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
             )

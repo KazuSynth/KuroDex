@@ -492,3 +492,30 @@ def test_all_multiform_species_switch_forms_and_shiny_cleanly(window: MainWindow
         # Return to base form cleanly
         dp.select_form(forms[0].form_id)
         assert dp._current.form_id == forms[0].form_id
+
+
+def test_pc_language_switcher_live_pt_br_en_and_lazy_startup(window: MainWindow, qtbot) -> None:
+    # 1. Secondary tabs are lazily created on demand (fast startup)
+    assert 0 in window._lazy_views
+    assert 1 not in window._lazy_views  # CompareView not built until visited
+
+    # 2. Switch language live to Brazilian Portuguese
+    window._ctrl.set_language("pt_BR")
+    qtbot.wait(30)
+    assert window._ctrl.active_language == "pt_BR"
+    assert window._nav_buttons[2].text() == "Equipes"
+    assert window._clear_btn.text() == "Limpar filtros"
+    assert "PT-BR" in window._lang_btn.text()
+
+    # 3. Switch language live to English
+    window._ctrl.set_language("en")
+    qtbot.wait(30)
+    assert window._ctrl.active_language == "en"
+    assert window._nav_buttons[2].text() == "Teams"
+    assert window._clear_btn.text() == "Clear filters"
+    assert "EN" in window._lang_btn.text()
+
+    # Restore Spanish cleanly
+    window._ctrl.set_language("es")
+    qtbot.wait(20)
+    assert window._nav_buttons[2].text() == "Equipos"

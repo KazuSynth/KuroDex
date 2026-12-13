@@ -12,6 +12,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
+from core.i18n import tr
 from ui_desktop.app_state import AppController
 
 
@@ -31,20 +32,26 @@ class BackupView(QWidget):
         lay.setContentsMargins(24, 24, 24, 24)
         lay.setSpacing(10)
 
-        title = QLabel("Respaldo")
-        title.setProperty("role", "pageTitle")
-        lay.addWidget(title)
+        self._title = QLabel(tr("backup_title"))
+        self._title.setProperty("role", "pageTitle")
+        lay.addWidget(self._title)
 
         lay.addStretch()
 
-        hint = QLabel("Módulo de Respaldo de KuroDex — listo para futuras funciones de copia de seguridad.")
-        hint.setAlignment(Qt.AlignCenter)
-        hint.setWordWrap(True)
-        hint.setProperty("role", "muted")
-        lay.addWidget(hint)
+        self._hint = QLabel(tr("backup_hint"))
+        self._hint.setAlignment(Qt.AlignCenter)
+        self._hint.setWordWrap(True)
+        self._hint.setProperty("role", "muted")
+        lay.addWidget(self._hint)
 
         lay.addStretch()
         outer.addWidget(panel)
+        if self._ctrl is not None:
+            self._ctrl.language_changed.connect(self.retranslate_ui)
+
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._title.setText(tr("backup_title"))
+        self._hint.setText(tr("backup_hint"))
 
 
 # Backwards-compatible alias

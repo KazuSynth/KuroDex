@@ -18,6 +18,7 @@ import com.kurodex.app.domain.model.TrackerSummary
 import com.kurodex.app.domain.model.TypeInfo
 
 interface PokedexDataSource {
+    fun setLanguage(langCode: String)
     fun listGenerations(includeGlobal: Boolean = true): List<GameContext>
     fun getGenerationContext(generationId: Int): GameContext
     fun getGame(gameId: Int): GameContext

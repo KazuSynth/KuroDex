@@ -8,6 +8,13 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
+from core.i18n import (
+    get_active_language,
+    localize_form_name,
+    localize_generation_meta,
+    localize_nature_name,
+    localize_type_name,
+)
 from core.models import (
     AbilityInfo,
     EncounterEntry,
@@ -97,6 +104,11 @@ class PokedexRepository:
         self._ability_mods_cache: dict[int, dict[int, float]] | None = None
         self._natures_cache: list[NatureInfo] | None = None
         self._type_engines: dict[int, TypeEngine] = {}
+        self._catalog_cache: dict[tuple[int, bool, str, int | None], list[PokemonForm]] = {}
+        move_cols = {row["name"] for row in self._conn.execute("PRAGMA table_info(moves)").fetchall()}
+        self._has_move_i18n = {"name_pt_br", "description_en", "description_pt_br"}.issubset(move_cols)
+        ab_cols = {row["name"] for row in self._conn.execute("PRAGMA table_info(abilities)").fetchall()}
+        self._has_ability_desc_en = "description_en" in ab_cols
         self._reload_static_caches()
 
     @property
@@ -209,45 +221,74 @@ class PokedexRepository:
                 regional_pokedex_id=row["regional_pokedex_id"],
             )
 
+        lang = get_active_language()
+        self._catalog_cache.clear()
         for row in self._conn.execute(
             "SELECT id, identifier, name, name_en, color_hex, is_special_pre_gen4 FROM types ORDER BY id"
         ):
             self._types_cache[row["id"]] = TypeInfo(
                 id=row["id"],
                 identifier=row["identifier"],
-                name=row["name"],
+                name=localize_type_name(row["identifier"], row["name"], row["name_en"], lang),
                 name_en=row["name_en"],
                 color_hex=row["color_hex"],
                 is_special_pre_gen4=bool(row["is_special_pre_gen4"]),
             )
 
-        for row in self._conn.execute(
-            "SELECT id, identifier, name, name_en, description FROM abilities ORDER BY id"
-        ):
+        ab_select = (
+            "SELECT id, identifier, name, name_en, description, description_en FROM abilities ORDER BY id"
+            if self._has_ability_desc_en
+            else "SELECT id, identifier, name, name_en, description FROM abilities ORDER BY id"
+        )
+        for row in self._conn.execute(ab_select):
+            ab_name = row["name_en"] if lang == "en" and row["name_en"] else row["name"]
+            ab_desc = (
+                row["description_en"]
+                if lang == "en" and self._has_ability_desc_en and row["description_en"]
+                else row["description"]
+            )
             self._abilities_cache[row["id"]] = AbilityInfo(
                 id=row["id"],
                 identifier=row["identifier"],
-                name=row["name"],
+                name=ab_name,
                 name_en=row["name_en"],
-                description=row["description"],
+                description=ab_desc,
             )
 
     # ------------------------------------------------------------------
     # Context, Types, Natures, TypeEngine
     # ------------------------------------------------------------------
 
+    def _global_catalog_game(self) -> GameContext:
+        full_name, short_name, region_title = localize_generation_meta(0, is_global=True)
+        return GameContext(
+            id=ALL_GAMES_ID,
+            version_group_id=25,
+            name=full_name,
+            short_name=short_name,
+            region_title=region_title,
+            generation_id=9,
+            max_species_id=1025,
+            has_abilities=True,
+            has_physical_special_split=True,
+            has_fairy_type=True,
+            has_megas=True,
+            regional_pokedex_id=None,
+            is_global_catalog=True,
+        )
+
     def list_games(self, *, include_global: bool = False) -> list[GameContext]:
         games = list(self._games_cache.values())
         if include_global:
-            return [GLOBAL_CATALOG_GAME, *games]
+            return [self._global_catalog_game(), *games]
         return games
 
     def list_generations(self, *, include_global: bool = True) -> list[GameContext]:
         """Return one clean GameContext per Generation (I..IX), optionally prefixed with Global."""
-        result: list[GameContext] = [GLOBAL_CATALOG_GAME] if include_global else []
+        result: list[GameContext] = [self._global_catalog_game()] if include_global else []
         for gen_id in range(1, 10):
             base = self._games_cache[GENERATION_CANONICAL_GAME_IDS[gen_id]]
-            full_name, short_name, region_title = GENERATION_LABELS[gen_id]
+            full_name, short_name, region_title = localize_generation_meta(gen_id, is_global=False)
             max_sp = 905 if gen_id == 8 else base.max_species_id
             result.append(
                 GameContext(
@@ -272,11 +313,11 @@ class PokedexRepository:
         for ctx in self.list_generations(include_global=False):
             if ctx.generation_id == generation_id:
                 return ctx
-        return GLOBAL_CATALOG_GAME
+        return self._global_catalog_game()
 
     def get_game(self, game_id: int) -> GameContext:
         if game_id == ALL_GAMES_ID:
-            return GLOBAL_CATALOG_GAME
+            return self._global_catalog_game()
         if game_id not in self._games_cache:
             raise KeyError(f"Juego no encontrado: {game_id}")
         # Return clean generation-labeled context if it's a canonical generation ID
@@ -445,6 +486,7 @@ class PokedexRepository:
 
     def list_natures(self) -> list[NatureInfo]:
         if self._natures_cache is None:
+            lang = get_active_language()
             rows = self._conn.execute(
                 """
                 SELECT id, identifier, name, name_en, increased_stat, decreased_stat
@@ -456,13 +498,14 @@ class PokedexRepository:
                 NatureInfo(
                     id=r["id"],
                     identifier=r["identifier"],
-                    name=r["name"],
+                    name=localize_nature_name(r["identifier"], r["name"], r["name_en"], lang),
                     name_en=r["name_en"],
                     increased_stat=r["increased_stat"],
                     decreased_stat=r["decreased_stat"],
                 )
                 for r in rows
             ]
+            self._natures_cache.sort(key=lambda n: n.name)
         return list(self._natures_cache)
 
     # ------------------------------------------------------------------
@@ -480,15 +523,17 @@ class PokedexRepository:
             move_ids = [int(x) for x in json.loads(move_ids_raw or "[]")]
         except (ValueError, TypeError):
             move_ids = []
+        lang = get_active_language()
+        mon_name = row["name_en"] if lang == "en" and row["name_en"] else row["name"]
         return PokemonForm(
             form_id=row["form_id"],
             species_id=row["species_id"],
             identifier=row["identifier"],
-            name=row["name"],
+            name=mon_name,
             name_en=row["name_en"],
             genus=row["genus"],
             flavor_text=row["flavor_text"],
-            form_name=row["form_name"],
+            form_name=localize_form_name(row["form_name"], lang),
             showdown_name=row["showdown_name"],
             is_default=bool(row["is_default"]),
             is_mega=bool(row["is_mega"]),
@@ -607,58 +652,61 @@ class PokedexRepository:
         }
 
         effective_form_filter = "all" if (include_alt_forms and form_filter == "default") else form_filter
-        if effective_form_filter == "default":
-            sql += " AND pf.is_default = 1"
-        elif effective_form_filter == "regional":
-            sql += " AND pf.is_regional = 1"
-        elif effective_form_filter == "mega":
-            sql += " AND pf.is_mega = 1"
-            if not game.is_global_catalog and not game.has_megas:
-                sql += " AND 1 = 0"
-        elif effective_form_filter == "gmax":
-            sql += " AND (pf.identifier LIKE '%-gmax%' OR pf.identifier LIKE '%-eternamax%')"
-            if not game.is_global_catalog and game.generation_id != 8:
-                sql += " AND 1 = 0"
-        elif effective_form_filter == "special":
-            sql += (
-                " AND pf.is_default = 0 AND pf.is_mega = 0 AND pf.is_regional = 0"
-                " AND pf.identifier NOT LIKE '%-gmax%' AND pf.identifier NOT LIKE '%-eternamax%'"
-            )
-        else:
-            # 'all': show base + all forms legal in this context (Global shows every form!)
-            if not game.is_global_catalog:
-                if not game.has_megas:
-                    sql += " AND pf.is_mega = 0"
-                if game.generation_id != 8:
-                    sql += " AND pf.identifier NOT LIKE '%-gmax%' AND pf.identifier NOT LIKE '%-eternamax%'"
+        cache_key = (game_id, use_regional, effective_form_filter, profile_id)
+        base_results = self._catalog_cache.get(cache_key)
+        if base_results is None:
+            if effective_form_filter == "default":
+                sql += " AND pf.is_default = 1"
+            elif effective_form_filter == "regional":
+                sql += " AND pf.is_regional = 1"
+            elif effective_form_filter == "mega":
+                sql += " AND pf.is_mega = 1"
+                if not game.is_global_catalog and not game.has_megas:
+                    sql += " AND 1 = 0"
+            elif effective_form_filter == "gmax":
+                sql += " AND (pf.identifier LIKE '%-gmax%' OR pf.identifier LIKE '%-eternamax%')"
+                if not game.is_global_catalog and game.generation_id != 8:
+                    sql += " AND 1 = 0"
+            elif effective_form_filter == "special":
+                sql += (
+                    " AND pf.is_default = 0 AND pf.is_mega = 0 AND pf.is_regional = 0"
+                    " AND pf.identifier NOT LIKE '%-gmax%' AND pf.identifier NOT LIKE '%-eternamax%'"
+                )
+            else:
+                if not game.is_global_catalog:
+                    if not game.has_megas:
+                        sql += " AND pf.is_mega = 0"
+                    if game.generation_id != 8:
+                        sql += " AND pf.identifier NOT LIKE '%-gmax%' AND pf.identifier NOT LIKE '%-eternamax%'"
 
+            sql += f" {order_clause}"
+            rows = self._conn.execute(sql, named_params).fetchall()
+            base_results = [self._row_to_pokemon_form(r, game.has_abilities) for r in rows]
+            if len(self._catalog_cache) >= 8:
+                self._catalog_cache.pop(next(iter(self._catalog_cache)))
+            self._catalog_cache[cache_key] = base_results
+
+        results = list(base_results)
         if type_id is not None:
-            sql += " AND (pgd.type1_id = :type1 OR pgd.type2_id = :type1)"
-            named_params["type1"] = type_id
-
+            results = [m for m in results if m.type1.id == type_id or (m.type2 is not None and m.type2.id == type_id)]
         if type2_id is not None:
-            sql += " AND (pgd.type1_id = :type2 OR pgd.type2_id = :type2)"
-            named_params["type2"] = type2_id
+            results = [m for m in results if m.type1.id == type2_id or (m.type2 is not None and m.type2.id == type2_id)]
 
         if rarity == "common":
-            sql += " AND ps.is_legendary = 0 AND ps.is_mythical = 0 AND ps.is_paradox = 0"
+            results = [m for m in results if not (m.is_legendary or m.is_mythical or m.is_paradox)]
         elif rarity == "legendary":
-            sql += " AND ps.is_legendary = 1"
+            results = [m for m in results if m.is_legendary]
         elif rarity == "mythical":
-            sql += " AND ps.is_mythical = 1"
+            results = [m for m in results if m.is_mythical]
         elif rarity == "paradox":
-            sql += " AND ps.is_paradox = 1"
+            results = [m for m in results if m.is_paradox]
 
         if caught_filter == "caught":
-            sql += " AND COALESCE(ut.caught, 0) = 1"
+            results = [m for m in results if m.caught]
         elif caught_filter == "missing":
-            sql += " AND COALESCE(ut.caught, 0) = 0"
+            results = [m for m in results if not m.caught]
         elif caught_filter == "shiny":
-            sql += " AND COALESCE(ut.shiny_caught, 0) = 1"
-
-        sql += f" {order_clause}"
-        rows = self._conn.execute(sql, named_params).fetchall()
-        results = [self._row_to_pokemon_form(r, game.has_abilities) for r in rows]
+            results = [m for m in results if m.shiny_caught]
 
         norm_query = _normalize_search(search)
         if norm_query:
@@ -1080,6 +1128,21 @@ class PokedexRepository:
     # Learnsets & Encounters
     # ------------------------------------------------------------------
 
+    def _localized_move_fields(self, row: sqlite3.Row, lang: str) -> tuple[str, str]:
+        name_es = row["name"]
+        name_en = row["name_en"] or name_es
+        desc_es = row["description"] or ""
+        if not self._has_move_i18n:
+            return (name_en if lang == "en" else name_es), desc_es
+        name_pt = row["name_pt_br"] or name_en or name_es
+        desc_en = row["description_en"] or desc_es
+        desc_pt = row["description_pt_br"] or desc_en or desc_es
+        if lang == "en":
+            return name_en, desc_en
+        if lang == "pt_BR":
+            return name_pt, desc_pt
+        return name_es, desc_es
+
     def get_learnset(
         self,
         form_id: int,
@@ -1110,26 +1173,30 @@ class PokedexRepository:
                 latest_ctx = self.get_latest_game_with_learnset(form_id, int(sp_row["species_id"]))
                 if latest_ctx is not None and latest_ctx.id != game_id:
                     rows = self._query_learnset_rows(form_id, latest_ctx.id, latest_ctx, method)
-        return [
-            LearnsetEntry(
-                move=MoveInfo(
-                    id=r["id"],
-                    identifier=r["identifier"],
-                    name=r["name"],
-                    name_en=r["name_en"],
-                    description=r["description"],
-                    type_info=self._types_cache[r["type_id"]],
-                    category=r["category"],
-                    power=r["power"],
-                    accuracy=r["accuracy"],
-                    pp=r["pp"],
-                    priority=r["priority"],
-                ),
-                method=r["method"],
-                level=r["level"],
+        lang = get_active_language()
+        entries: list[LearnsetEntry] = []
+        for r in rows:
+            mv_name, mv_desc = self._localized_move_fields(r, lang)
+            entries.append(
+                LearnsetEntry(
+                    move=MoveInfo(
+                        id=r["id"],
+                        identifier=r["identifier"],
+                        name=mv_name,
+                        name_en=r["name_en"],
+                        description=mv_desc,
+                        type_info=self._types_cache[r["type_id"]],
+                        category=r["category"],
+                        power=r["power"],
+                        accuracy=r["accuracy"],
+                        pp=r["pp"],
+                        priority=r["priority"],
+                    ),
+                    method=r["method"],
+                    level=r["level"],
+                )
             )
-            for r in rows
-        ]
+        return entries
 
     def _query_learnset_rows(
         self,
@@ -1139,6 +1206,7 @@ class PokedexRepository:
         method: str | None,
     ) -> list[sqlite3.Row]:
         is_gen_mode = game_id in GENERATION_CANONICAL_GAME_IDS.values()
+        i18n_cols = ", m.name_pt_br, m.description_en, m.description_pt_br" if self._has_move_i18n else ""
         if is_gen_mode:
             vg_rows = self._conn.execute(
                 "SELECT version_group_id FROM games WHERE generation_id = ?",
@@ -1148,7 +1216,7 @@ class PokedexRepository:
             vg_placeholders = ", ".join(str(v) for v in vg_ids)
             sql = f"""
                 SELECT
-                    m.id, m.identifier, m.name, m.name_en, m.description,
+                    m.id, m.identifier, m.name, m.name_en, m.description{i18n_cols},
                     mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority,
                     l.method, MIN(l.level) AS level
                 FROM learnsets l
@@ -1175,9 +1243,9 @@ class PokedexRepository:
                     m.name
             """
         else:
-            sql = """
+            sql = f"""
                 SELECT
-                    m.id, m.identifier, m.name, m.name_en, m.description,
+                    m.id, m.identifier, m.name, m.name_en, m.description{i18n_cols},
                     mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority,
                     l.method, l.level
                 FROM learnsets l
@@ -1256,9 +1324,10 @@ class PokedexRepository:
         type_id: int | None = None,
         category: str = "all",
     ) -> list[MoveInfo]:
-        sql = """
+        i18n_cols = ", m.name_pt_br, m.description_en, m.description_pt_br" if self._has_move_i18n else ""
+        sql = f"""
             SELECT
-                m.id, m.identifier, m.name, m.name_en, m.description,
+                m.id, m.identifier, m.name, m.name_en, m.description{i18n_cols},
                 mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority
             FROM moves m
             INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = :gen_id
@@ -1274,22 +1343,27 @@ class PokedexRepository:
         sql += " ORDER BY m.name"
 
         rows = self._conn.execute(sql, params).fetchall()
-        moves = [
-            MoveInfo(
-                id=r["id"],
-                identifier=r["identifier"],
-                name=r["name"],
-                name_en=r["name_en"],
-                description=r["description"],
-                type_info=self._types_cache[r["type_id"]],
-                category=r["category"],
-                power=r["power"],
-                accuracy=r["accuracy"],
-                pp=r["pp"],
-                priority=r["priority"],
+        lang = get_active_language()
+        moves: list[MoveInfo] = []
+        for r in rows:
+            mv_name, mv_desc = self._localized_move_fields(r, lang)
+            moves.append(
+                MoveInfo(
+                    id=r["id"],
+                    identifier=r["identifier"],
+                    name=mv_name,
+                    name_en=r["name_en"],
+                    description=mv_desc,
+                    type_info=self._types_cache[r["type_id"]],
+                    category=r["category"],
+                    power=r["power"],
+                    accuracy=r["accuracy"],
+                    pp=r["pp"],
+                    priority=r["priority"],
+                )
             )
-            for r in rows
-        ]
+        if lang != "es":
+            moves.sort(key=lambda m: m.name)
         norm = _normalize_search(search)
         if norm:
             moves = [
@@ -1299,25 +1373,33 @@ class PokedexRepository:
         return moves
 
     def list_abilities(self, generation_id: int, *, search: str = "") -> list[AbilityInfo]:
+        ab_cols = "id, identifier, name, name_en, description, description_en" if self._has_ability_desc_en else "id, identifier, name, name_en, description"
         rows = self._conn.execute(
-            """
-            SELECT id, identifier, name, name_en, description
+            f"""
+            SELECT {ab_cols}
             FROM abilities
             WHERE debut_generation_id <= ?
             ORDER BY name
             """,
             (generation_id,),
         ).fetchall()
+        lang = get_active_language()
         abilities = [
             AbilityInfo(
                 id=r["id"],
                 identifier=r["identifier"],
-                name=r["name"],
+                name=r["name_en"] if lang == "en" and r["name_en"] else r["name"],
                 name_en=r["name_en"],
-                description=r["description"],
+                description=(
+                    r["description_en"]
+                    if lang == "en" and self._has_ability_desc_en and r["description_en"]
+                    else r["description"]
+                ),
             )
             for r in rows
         ]
+        if lang == "en":
+            abilities.sort(key=lambda a: a.name)
         norm = _normalize_search(search)
         if norm:
             abilities = [
@@ -1679,6 +1761,7 @@ class PokedexRepository:
                         now,
                     ),
                 )
+        self._catalog_cache.clear()
         return TrackerEntry(
             game_id=resolved_game_id,
             form_id=form_id,
@@ -1740,15 +1823,46 @@ class PokedexRepository:
         *,
         profile_id: int | None = None,
     ) -> dict[str, int]:
-        mons = self.list_pokemon(
-            game_id,
-            regional_only=regional_only,
-            include_alt_forms=False,
-            profile_id=profile_id,
+        game = self.get_game(game_id)
+        use_regional = regional_only and not game.is_global_catalog
+        tracker_game_id = LATEST_MAINLINE_GAME_ID if game.is_global_catalog else game_id
+        tracker_join = (
+            "LEFT JOIN profile_tracker ut ON ut.profile_id = :profile_id AND ut.form_id = pf.id"
+            if profile_id is not None
+            else "LEFT JOIN user_tracker ut ON ut.game_id = :tracker_game_id AND ut.form_id = pf.id"
         )
-        total = len(mons)
-        caught = sum(1 for m in mons if m.caught)
-        shiny = sum(1 for m in mons if m.shiny_caught)
+        reg_join = (
+            "INNER JOIN regional_dex_entries rde ON rde.species_id = ps.id AND rde.game_id = :game_id"
+            if use_regional
+            else ""
+        )
+        row = self._conn.execute(
+            f"""
+            SELECT
+                COUNT(*) AS total,
+                SUM(CASE WHEN COALESCE(ut.caught, 0) = 1 THEN 1 ELSE 0 END) AS caught,
+                SUM(CASE WHEN COALESCE(ut.shiny_caught, 0) = 1 THEN 1 ELSE 0 END) AS shiny
+            FROM pokemon_forms pf
+            INNER JOIN pokemon_species ps ON ps.id = pf.species_id
+            INNER JOIN pokemon_gen_data pgd ON pgd.form_id = pf.id AND pgd.generation_id = :gen_id
+            {reg_join}
+            {tracker_join}
+            WHERE ps.id <= :max_species
+              AND ps.debut_generation_id <= :gen_id
+              AND pf.debut_generation_id <= :gen_id
+              AND pf.is_default = 1
+            """,
+            {
+                "game_id": game_id,
+                "tracker_game_id": tracker_game_id,
+                "profile_id": profile_id,
+                "gen_id": game.generation_id,
+                "max_species": game.max_species_id,
+            },
+        ).fetchone()
+        total = int(row["total"] or 0) if row else 0
+        caught = int(row["caught"] or 0) if row else 0
+        shiny = int(row["shiny"] or 0) if row else 0
         return {
             "total": total,
             "caught": caught,

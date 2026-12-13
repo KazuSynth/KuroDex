@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from core.i18n import tr
 from ui_desktop.qt_compat import Qt, Signal
 from ui_desktop.qt_compat import QWheelEvent
 from ui_desktop.qt_compat import QComboBox, QCompleter, QFrame, QLabel, QScrollArea, QSpinBox, QVBoxLayout
@@ -134,7 +135,7 @@ class ClickableAbilityCard(QFrame):
         lay.setContentsMargins(10, 7, 10, 7)
         lay.setSpacing(2)
 
-        role_tag = "Oculta" if is_hidden else "Principal"
+        role_tag = tr("ability_hidden") if is_hidden else tr("ability_primary")
         tag_color = "#facc15" if is_hidden else ("#ef4444" if selected else "#60a5fa")
         title_lbl = QLabel(
             f"<span style='color:{tag_color}; font-weight:700;'>[{role_tag}]</span> "

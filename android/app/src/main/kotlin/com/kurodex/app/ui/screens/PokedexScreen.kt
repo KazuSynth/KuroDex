@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CatchingPokemon
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,7 +52,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,6 +69,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kurodex.app.R
 import com.kurodex.app.data.SpriteLoader
+import com.kurodex.app.domain.i18n.KuroI18n
+import com.kurodex.app.domain.i18n.KuroUiStrings
 import com.kurodex.app.domain.model.GameContext
 import com.kurodex.app.domain.model.PokemonForm
 import com.kurodex.app.domain.model.TypeInfo
@@ -75,6 +82,7 @@ import com.kurodex.app.ui.components.EvolutionTreeSection
 import com.kurodex.app.ui.components.FormCategoryBadge
 import com.kurodex.app.ui.components.GenerationPickerSheet
 import com.kurodex.app.ui.components.KuroSearchField
+import com.kurodex.app.ui.components.LanguagePickerSheet
 import com.kurodex.app.ui.components.MultiplierBadge
 import com.kurodex.app.ui.components.PokemonSprite
 import com.kurodex.app.ui.components.SectionPanel
@@ -100,11 +108,13 @@ fun PokedexScreen(
     viewModel: KuroDexViewModel,
     contentPadding: PaddingValues,
 ) {
+    val s = state.strings
     val detail = state.detail
     if (detail != null) {
         BackHandler { viewModel.closePokemonDetail() }
         PokemonDetailScreen(
             detail = detail,
+            strings = s,
             isGlobalContext = state.activeGame.isGlobalCatalog,
             spriteLoader = viewModel.spriteLoader,
             contentPadding = contentPadding,
@@ -140,6 +150,26 @@ fun PokedexScreen(
 
     var showGenSheet by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var showLangSheet by remember { mutableStateOf(false) }
+
+    // Progressive pagination: start with 40 items and auto-expand +40 as the user scrolls near the bottom.
+    // Keeps low-end Android devices snappy with fewer active items in memory.
+    val gridState = rememberLazyGridState()
+    var visibleLimit by remember(state.catalog) { mutableIntStateOf(40) }
+    val visibleCatalog = remember(state.catalog, visibleLimit) {
+        if (state.catalog.size <= visibleLimit) state.catalog else state.catalog.take(visibleLimit)
+    }
+    val shouldLoadMore by remember(state.catalog.size, visibleLimit) {
+        derivedStateOf {
+            val lastVisible = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            visibleLimit < state.catalog.size && lastVisible >= visibleLimit - 10
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) {
+            visibleLimit = (visibleLimit + 40).coerceAtMost(state.catalog.size)
+        }
+    }
 
     val activeFilterCount = listOfNotNull(
         state.filterType1Id,
@@ -184,6 +214,34 @@ fun PokedexScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            // Compact Language Button (Auto / ES / PT-BR / EN)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = CarbonCard,
+                border = BorderStroke(1.dp, CarbonBorder),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { showLangSheet = true },
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Language,
+                        contentDescription = s.langTitle,
+                        tint = TextSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = s.langShortBadge,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = TextPrimary,
+                    )
+                }
+            }
             Surface(
                 shape = RoundedCornerShape(10.dp),
                 color = CarbonCard,
@@ -198,13 +256,13 @@ fun PokedexScreen(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = if (state.activeGame.isGlobalCatalog) "Global" else state.activeGame.shortName,
+                        text = if (state.activeGame.isGlobalCatalog) s.globalShort else state.activeGame.shortName,
                         style = MaterialTheme.typography.labelLarge,
                         color = TextPrimary,
                     )
                     Icon(
                         Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Cambiar generación",
+                        contentDescription = s.historicalContextTitle,
                         tint = CrimsonAccent,
                         modifier = Modifier.size(18.dp),
                     )
@@ -224,7 +282,7 @@ fun PokedexScreen(
             KuroSearchField(
                 value = state.searchQuery,
                 onValueChange = viewModel::updateSearch,
-                placeholder = "Buscar Pokémon, #número, tipo o habilidad...",
+                placeholder = s.searchPokedexHint,
                 modifier = Modifier.weight(1f),
             )
             Surface(
@@ -272,12 +330,12 @@ fun PokedexScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val formOptions = listOf(
-                "default" to "Base",
-                "all" to "Todas",
-                "regional" to "Regionales",
-                "mega" to "Megas",
-                "gmax" to "Gigamax",
-                "special" to "Especiales",
+                "default" to s.formBase,
+                "all" to s.formAll,
+                "regional" to s.formRegional,
+                "mega" to s.formMega,
+                "gmax" to s.formGmax,
+                "special" to s.formSpecial,
             )
             items(formOptions) { (key, label) ->
                 KuroFilterChip(
@@ -288,23 +346,24 @@ fun PokedexScreen(
             }
         }
 
-        // Catalog Grid
+        // Catalog Grid (2 spacious columns on phones = ~50% fewer simultaneous sprites for low-end smoothness)
         if (state.catalog.isEmpty()) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("No se encontraron Pokémon", style = MaterialTheme.typography.titleMedium)
+                    Text(s.noPokemonFound, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     TextButton(onClick = viewModel::clearCatalogFilters) {
-                        Text("Limpiar filtros", color = CrimsonAccent)
+                        Text(s.clearFilters, color = CrimsonAccent)
                     }
                 }
             }
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 114.dp),
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 148.dp),
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 12.dp,
@@ -312,10 +371,14 @@ fun PokedexScreen(
                     top = 2.dp,
                     bottom = contentPadding.calculateBottomPadding() + 16.dp,
                 ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                items(state.catalog, key = { it.formId }) { mon ->
+                items(
+                    items = visibleCatalog,
+                    key = { it.formId },
+                    contentType = { "pokemon_card" },
+                ) { mon ->
                     PokemonGridCard(
                         pokemon = mon,
                         spriteLoader = viewModel.spriteLoader,
@@ -326,11 +389,21 @@ fun PokedexScreen(
         }
     }
 
+    if (showLangSheet) {
+        LanguagePickerSheet(
+            selectedPref = state.languagePref,
+            activeLang = state.activeLanguage,
+            strings = s,
+            onSelect = viewModel::setLanguage,
+            onDismiss = { showLangSheet = false },
+        )
+    }
+
     if (showGenSheet) {
         GenerationPickerSheet(
             generations = state.generations,
             selectedId = state.activeGame.id,
-            title = "Contexto Histórico / Generación",
+            title = s.historicalContextTitle,
             onSelect = viewModel::selectGameContext,
             onDismiss = { showGenSheet = false },
         )
@@ -338,6 +411,7 @@ fun PokedexScreen(
 
     if (showFilterSheet) {
         CatalogFiltersSheet(
+            strings = s,
             types = state.activeTypes,
             type1Id = state.filterType1Id,
             type2Id = state.filterType2Id,
@@ -440,6 +514,7 @@ private fun PokemonGridCard(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CatalogFiltersSheet(
+    strings: KuroUiStrings,
     types: List<TypeInfo>,
     type1Id: Int?,
     type2Id: Int?,
@@ -473,51 +548,62 @@ private fun CatalogFiltersSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Filtros del Catálogo", style = MaterialTheme.typography.titleLarge)
+                    Text(strings.catalogFiltersTitle, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = onClearAll) {
-                        Text("Restablecer", color = CrimsonAccent)
+                        Text(strings.reset, color = CrimsonAccent)
                     }
                 }
             }
             item {
-                Text("Rareza", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.rarityLabel, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("all" to "Todas", "common" to "Comunes", "legendary" to "Legendarios", "mythical" to "Singulares", "paradox" to "Paradoja").forEach { (key, label) ->
+                    listOf(
+                        "all" to strings.rarityAll,
+                        "common" to strings.rarityCommon,
+                        "legendary" to strings.rarityLegendary,
+                        "mythical" to strings.rarityMythical,
+                        "paradox" to strings.rarityParadox,
+                    ).forEach { (key, label) ->
                         KuroFilterChip(selected = rarity == key, label = label) { onRarityChange(key) }
                     }
                 }
             }
             item {
-                Text("Formas y Variantes", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.formsSectionTitle, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(
-                        "default" to "Solo base",
-                        "all" to "Todas (1,296)",
-                        "regional" to "Regionales",
-                        "mega" to "Megas / Primigenias",
-                        "gmax" to "Gigamax",
-                        "special" to "Especiales",
+                        "default" to strings.formsBaseOnly,
+                        "all" to strings.formsAllCount,
+                        "regional" to strings.formRegional,
+                        "mega" to strings.formsMegaPrimal,
+                        "gmax" to strings.formGmax,
+                        "special" to strings.formSpecial,
                     ).forEach { (key, label) ->
                         KuroFilterChip(selected = formFilter == key, label = label) { onFormFilterChange(key) }
                     }
                 }
             }
             item {
-                Text("Estado de Captura", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.captureStatusTitle, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("all" to "Todos", "caught" to "Capturados", "missing" to "Faltantes", "shiny" to "Shiny").forEach { (key, label) ->
+                    listOf(
+                        "all" to strings.allLabel,
+                        "caught" to strings.caughtLabel,
+                        "missing" to strings.missingLabel,
+                        "shiny" to strings.shinyLabel,
+                    ).forEach { (key, label) ->
                         KuroFilterChip(selected = caught == key, label = label) { onCaughtChange(key) }
                     }
                 }
             }
             item {
-                Text("Tipo 1", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.type1Label, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KuroFilterChip(selected = type1Id == null, label = "Cualquiera") { onType1Change(null) }
+                    KuroFilterChip(selected = type1Id == null, label = strings.anyLabel) { onType1Change(null) }
                     types.forEach { t ->
                         KuroFilterChip(selected = type1Id == t.id, label = t.name) {
                             onType1Change(if (type1Id == t.id) null else t.id)
@@ -526,10 +612,10 @@ private fun CatalogFiltersSheet(
                 }
             }
             item {
-                Text("Tipo 2", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.type2Label, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    KuroFilterChip(selected = type2Id == null, label = "Cualquiera") { onType2Change(null) }
+                    KuroFilterChip(selected = type2Id == null, label = strings.anyLabel) { onType2Change(null) }
                     types.forEach { t ->
                         KuroFilterChip(selected = type2Id == t.id, label = t.name) {
                             onType2Change(if (type2Id == t.id) null else t.id)
@@ -570,6 +656,7 @@ fun KuroFilterChip(
 @Composable
 private fun PokemonDetailScreen(
     detail: PokemonDetailState,
+    strings: KuroUiStrings,
     isGlobalContext: Boolean,
     spriteLoader: SpriteLoader,
     contentPadding: PaddingValues,
@@ -672,6 +759,7 @@ private fun PokemonDetailScreen(
                             shiny = detail.shiny,
                             contentDescription = mon.displayName,
                             size = 140.dp,
+                            animateTransition = true,
                         )
                         Spacer(Modifier.height(8.dp))
                         // Prominent Normal / Shiny Visual Toggle
@@ -693,7 +781,7 @@ private fun PokemonDetailScreen(
                                         .clickable { if (detail.shiny) onToggleShiny() },
                                 ) {
                                     Text(
-                                        text = "Normal",
+                                        text = strings.normalLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (!detail.shiny) Color.White else TextSecondary,
@@ -719,7 +807,7 @@ private fun PokemonDetailScreen(
                                             modifier = Modifier.size(14.dp),
                                         )
                                         Text(
-                                            text = "Shiny",
+                                            text = strings.shinyLabel,
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = if (detail.shiny) CarbonBg else TextSecondary,
@@ -742,7 +830,7 @@ private fun PokemonDetailScreen(
                         if (detail.forms.size <= 1) {
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                text = "Forma única · Última versión (${detail.effectiveGame.shortName})",
+                                text = "${strings.singleFormSuffix} (${detail.effectiveGame.shortName})",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TextMuted,
                             )
@@ -774,10 +862,10 @@ private fun PokemonDetailScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                         ) {
-                            MiniMeta("Altura", "%.1f m".format(mon.heightM))
-                            MiniMeta("Peso", "%.1f kg".format(mon.weightKg))
-                            MiniMeta("Captura", mon.captureRate.toString())
-                            MiniMeta("Género", if (mon.genderRate < 0) "—" else mon.genderDisplay.substringBefore(" "))
+                            MiniMeta(strings.heightLabel, "%.1f m".format(mon.heightM))
+                            MiniMeta(strings.weightLabel, "%.1f kg".format(mon.weightKg))
+                            MiniMeta(strings.catchRateLabel, mon.captureRate.toString())
+                            MiniMeta(strings.genderLabel, if (mon.genderRate < 0) "—" else mon.genderDisplay.substringBefore(" "))
                         }
 
                         // Per-Pokémon Generation Switcher in Global mode
@@ -798,7 +886,7 @@ private fun PokemonDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        text = "Datos históricos: ${detail.effectiveGame.name}",
+                                        text = "${strings.historicalDataPrefix}: ${detail.effectiveGame.name}",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = TextPrimary,
                                         maxLines = 1,
@@ -832,7 +920,7 @@ private fun PokemonDetailScreen(
                                 ) {
                                     Icon(Icons.Rounded.CatchingPokemon, null, tint = if (mon.caught) StatusGreen else TextSecondary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (mon.caught) "Capturado" else "Marcar capturado", style = MaterialTheme.typography.labelMedium, color = if (mon.caught) StatusGreen else TextPrimary)
+                                    Text(if (mon.caught) strings.caughtLabel else strings.markCaught, style = MaterialTheme.typography.labelMedium, color = if (mon.caught) StatusGreen else TextPrimary)
                                 }
                             }
                             Surface(
@@ -851,7 +939,7 @@ private fun PokemonDetailScreen(
                                 ) {
                                     Icon(Icons.Rounded.Star, null, tint = if (mon.shinyCaught) StatusGold else TextSecondary, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (mon.shinyCaught) "Shiny ✓" else "Marcar Shiny", style = MaterialTheme.typography.labelMedium, color = if (mon.shinyCaught) StatusGold else TextPrimary)
+                                    Text(if (mon.shinyCaught) "${strings.shinyLabel} ✓" else strings.markShiny, style = MaterialTheme.typography.labelMedium, color = if (mon.shinyCaught) StatusGold else TextPrimary)
                                 }
                             }
                         }
@@ -862,7 +950,7 @@ private fun PokemonDetailScreen(
             // Base Stats
             item {
                 SectionPanel(
-                    title = "Estadísticas Base",
+                    title = strings.baseStatsTitle,
                     trailing = {
                         Text(
                             text = "Total ${mon.bst}",
@@ -884,10 +972,10 @@ private fun PokemonDetailScreen(
 
             // Abilities + Interactive Defensive Profile
             item {
-                SectionPanel("Habilidades y Debilidades (${detail.effectiveGame.shortName})") {
+                SectionPanel("${strings.abilitiesDefenseTitle} (${detail.effectiveGame.shortName})") {
                     if (detail.effectiveGame.hasAbilities && mon.allAbilities.isNotEmpty()) {
                         Text(
-                            text = "Toca una tarjeta de habilidad para recalcular debilidades:",
+                            text = strings.tapAbilityHint,
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary,
                         )
@@ -899,6 +987,9 @@ private fun PokemonDetailScreen(
                                     isHidden = isHidden,
                                     selected = detail.selectedAbility?.id == ab.id,
                                     onClick = { onSelectAbility(ab) },
+                                    primaryLabel = strings.abilityPrimary,
+                                    hiddenLabel = strings.abilityHidden,
+                                    activeLabel = strings.activeTag,
                                 )
                             }
                         }
@@ -907,7 +998,7 @@ private fun PokemonDetailScreen(
 
                     val dp = detail.defensiveProfile
                     if (dp.weaknesses.isNotEmpty()) {
-                        Text("Debilidades", style = MaterialTheme.typography.labelMedium, color = CrimsonAccent)
+                        Text(strings.weaknessesLabel, style = MaterialTheme.typography.labelMedium, color = CrimsonAccent)
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             dp.weaknesses.forEach { (t, m) -> MultiplierBadge(t, m) }
@@ -915,7 +1006,7 @@ private fun PokemonDetailScreen(
                         Spacer(Modifier.height(10.dp))
                     }
                     if (dp.immunities.isNotEmpty()) {
-                        Text("Inmunidades", style = MaterialTheme.typography.labelMedium, color = Color(0xFF60A5FA))
+                        Text(strings.immunitiesLabel, style = MaterialTheme.typography.labelMedium, color = Color(0xFF60A5FA))
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             dp.immunities.forEach { t -> MultiplierBadge(t, 0.0) }
@@ -923,7 +1014,7 @@ private fun PokemonDetailScreen(
                         Spacer(Modifier.height(10.dp))
                     }
                     if (dp.resistances.isNotEmpty()) {
-                        Text("Resistencias", style = MaterialTheme.typography.labelMedium, color = StatusGreen)
+                        Text(strings.resistancesLabel, style = MaterialTheme.typography.labelMedium, color = StatusGreen)
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             dp.resistances.forEach { (t, m) -> MultiplierBadge(t, m) }
@@ -935,7 +1026,7 @@ private fun PokemonDetailScreen(
             // Evolution Chain
             if (detail.evolutionChain.size > 1) {
                 item {
-                    SectionPanel("Línea Evolutiva") {
+                    SectionPanel(strings.evolutionChainTitle) {
                         EvolutionTreeSection(
                             stages = detail.evolutionChain,
                             currentFormId = mon.formId,
@@ -950,7 +1041,7 @@ private fun PokemonDetailScreen(
             // Encounters
             if (detail.encounters.isNotEmpty()) {
                 item {
-                    SectionPanel("Ubicaciones de Captura (${detail.encounters.size})") {
+                    SectionPanel("${strings.encountersTitle} (${detail.encounters.size})") {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             detail.encounters.take(25).forEach { enc ->
                                 Surface(
@@ -980,10 +1071,16 @@ private fun PokemonDetailScreen(
             // Learnset
             item {
                 SectionPanel(
-                    title = "Movimientos (${filteredLearnset.size})",
+                    title = "${strings.movesTitle} (${filteredLearnset.size})",
                 ) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val methods = listOf("all" to "Todos", "level-up" to "Nivel", "machine" to "MT / MO", "tutor" to "Tutor", "egg" to "Huevo")
+                        val methods = listOf(
+                            "all" to strings.allLabel,
+                            "level-up" to strings.methodLevel,
+                            "machine" to strings.methodMachine,
+                            "tutor" to strings.methodTutor,
+                            "egg" to strings.methodEgg,
+                        )
                         items(methods) { (key, label) ->
                             KuroFilterChip(selected = learnMethodFilter == key, label = label) {
                                 learnMethodFilter = key
@@ -992,7 +1089,7 @@ private fun PokemonDetailScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                     if (filteredLearnset.isEmpty()) {
-                        Text("Sin movimientos registrados para este filtro en ${detail.effectiveGame.shortName}.", style = MaterialTheme.typography.bodyMedium)
+                        Text(strings.noMovesRecorded, style = MaterialTheme.typography.bodyMedium)
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             filteredLearnset.take(80).forEach { entry ->
@@ -1007,7 +1104,7 @@ private fun PokemonDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = entry.levelDisplay,
+                                            text = KuroI18n.localizeLevelDisplay(entry.method, entry.level, strings.langCode),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = StatusAmber,
                                             modifier = Modifier.width(50.dp),
@@ -1015,7 +1112,7 @@ private fun PokemonDetailScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(mv.name, style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                                             Text(
-                                                text = "${mv.categoryEs} · Pot: ${mv.power ?: "—"} · Prec: ${mv.accuracy ?: "—"}%",
+                                                text = "${KuroI18n.localizeMoveCategory(mv.category, strings.langCode)} · ${strings.powShort}: ${mv.power ?: "—"} · ${strings.accShort}: ${mv.accuracy ?: "—"}%",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = TextSecondary,
                                             )

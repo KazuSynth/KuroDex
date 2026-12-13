@@ -58,6 +58,12 @@ _SVG_PATHS: dict[str, str] = {
         <circle cx="12" cy="12" r="9" stroke="{color}" stroke-width="1.8" fill="none"/>
         <polyline points="8.5 12.2 11 14.8 15.8 9.6" stroke="{color}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
     """,
+    "globe": """
+        <circle cx="12" cy="12" r="9" stroke="{color}" stroke-width="1.8" fill="none"/>
+        <ellipse cx="12" cy="12" rx="4" ry="9" stroke="{color}" stroke-width="1.6" fill="none"/>
+        <line x1="3.5" y1="9" x2="20.5" y2="9" stroke="{color}" stroke-width="1.5"/>
+        <line x1="3.5" y1="15" x2="20.5" y2="15" stroke="{color}" stroke-width="1.5"/>
+    """,
 }
 
 

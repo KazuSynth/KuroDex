@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kurodex.app.domain.i18n.KuroI18n
 import com.kurodex.app.ui.KuroDexUiState
 import com.kurodex.app.ui.KuroDexViewModel
 import com.kurodex.app.ui.components.KuroSearchField
@@ -59,6 +60,7 @@ fun MoreHubScreen(
     viewModel: KuroDexViewModel,
     contentPadding: PaddingValues,
 ) {
+    val s = state.strings
     var topSection by remember { mutableIntStateOf(0) } // 0 = Enciclopedia, 1 = Respaldo
 
     Column(
@@ -81,14 +83,14 @@ fun MoreHubScreen(
             Tab(
                 selected = topSection == 0,
                 onClick = { topSection = 0 },
-                text = { Text("Enciclopedia") },
+                text = { Text(s.moreEncyclopedia) },
                 selectedContentColor = CrimsonAccent,
                 unselectedContentColor = TextSecondary,
             )
             Tab(
                 selected = topSection == 1,
                 onClick = { topSection = 1 },
-                text = { Text("Respaldo") },
+                text = { Text(s.moreBackup) },
                 selectedContentColor = CrimsonAccent,
                 unselectedContentColor = TextSecondary,
             )
@@ -97,7 +99,11 @@ fun MoreHubScreen(
         if (topSection == 0) {
             EncyclopediaContent(state, viewModel, contentPadding.calculateBottomPadding())
         } else {
-            BackupEmptyScreen(contentPadding.calculateBottomPadding())
+            BackupEmptyScreen(
+                title = s.moreBackup,
+                description = s.backupDesc,
+                bottomPadding = contentPadding.calculateBottomPadding(),
+            )
         }
     }
 }
@@ -108,6 +114,7 @@ private fun EncyclopediaContent(
     viewModel: KuroDexViewModel,
     bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
+    val s = state.strings
     Column(modifier = Modifier.fillMaxSize()) {
         // Sub-tabs: Movimientos / Habilidades / Naturalezas
         Row(
@@ -116,7 +123,7 @@ private fun EncyclopediaContent(
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(0 to "Movimientos", 1 to "Habilidades", 2 to "Naturalezas").forEach { (idx, label) ->
+            listOf(0 to s.dexTabMoves, 1 to s.dexTabAbilities, 2 to s.dexTabNatures).forEach { (idx, label) ->
                 KuroFilterChip(
                     selected = state.dexTabIndex == idx,
                     label = label,
@@ -129,7 +136,7 @@ private fun EncyclopediaContent(
             KuroSearchField(
                 value = state.dexSearch,
                 onValueChange = viewModel::updateDexSearch,
-                placeholder = if (state.dexTabIndex == 0) "Buscar movimiento o efecto..." else "Buscar habilidad o descripción...",
+                placeholder = if (state.dexTabIndex == 0) s.dexSearchMoves else s.dexSearchAbilities,
                 modifier = Modifier.padding(horizontal = 14.dp),
             )
             Spacer(Modifier.height(8.dp))
@@ -140,7 +147,14 @@ private fun EncyclopediaContent(
                 contentPadding = PaddingValues(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(listOf("all" to "Todas", "physical" to "Físico", "special" to "Especial", "status" to "Estado")) { (cat, label) ->
+                items(
+                    listOf(
+                        "all" to s.catAll,
+                        "physical" to s.catPhysical,
+                        "special" to s.catSpecial,
+                        "status" to s.catStatus,
+                    )
+                ) { (cat, label) ->
                     KuroFilterChip(
                         selected = state.dexMoveCategory == cat,
                         label = label,
@@ -176,7 +190,7 @@ private fun EncyclopediaContent(
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "${mv.categoryEs} · Potencia: ${mv.power ?: "—"} · Precisión: ${mv.accuracy ?: "—"}% · PP: ${mv.pp ?: "—"}",
+                                    text = "${KuroI18n.localizeMoveCategory(mv.category, s.langCode)} · ${s.powShort}: ${mv.power ?: "—"} · ${s.accShort}: ${mv.accuracy ?: "—"}% · PP: ${mv.pp ?: "—"}",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = StatusAmber,
                                 )
@@ -257,7 +271,11 @@ private fun EncyclopediaContent(
 }
 
 @Composable
-private fun BackupEmptyScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
+private fun BackupEmptyScreen(
+    title: String,
+    description: String,
+    bottomPadding: androidx.compose.ui.unit.Dp,
+) {
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -281,9 +299,9 @@ private fun BackupEmptyScreen(bottomPadding: androidx.compose.ui.unit.Dp) {
                     tint = TextMuted,
                     modifier = Modifier.size(44.dp),
                 )
-                Text("Respaldo", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                Text(title, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                 Text(
-                    text = "Sección reservada para futuras opciones de respaldo y sincronización entre PC y Android.",
+                    text = description,
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary,
                 )

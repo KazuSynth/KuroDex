@@ -59,6 +59,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kurodex.app.data.SpriteLoader
 import com.kurodex.app.data.normalizeSearch
+import com.kurodex.app.domain.i18n.KuroUiStrings
 import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.EvolutionStage
 import com.kurodex.app.domain.model.GameContext
@@ -99,26 +101,30 @@ fun PokemonSprite(
     modifier: Modifier = Modifier,
     size: Dp = 64.dp,
     formId: Int = speciesId,
+    animateTransition: Boolean = false,
 ) {
     val activePath = if (shiny && shinyPath.isNotBlank()) shinyPath else spritePath
-    var bitmap by remember(activePath, formId, speciesId, shiny) {
+    val targetPx = with(LocalDensity.current) { size.roundToPx() }
+    var bitmap by remember(activePath, formId, speciesId, shiny, targetPx) {
         mutableStateOf<ImageBitmap?>(
             spriteLoader.getCached(
                 relativePath = activePath,
                 formId = formId,
                 speciesId = speciesId,
                 shiny = shiny,
+                targetPx = targetPx,
             )
         )
     }
 
-    LaunchedEffect(activePath, formId, speciesId, shiny) {
+    LaunchedEffect(activePath, formId, speciesId, shiny, targetPx) {
         if (bitmap == null) {
             bitmap = spriteLoader.load(
                 relativePath = activePath,
                 formId = formId,
                 speciesId = speciesId,
                 shiny = shiny,
+                targetPx = targetPx,
             )
         }
     }
@@ -127,34 +133,61 @@ fun PokemonSprite(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
-        Crossfade(
-            targetState = bitmap,
-            animationSpec = tween(durationMillis = 160),
-            label = "sprite_crossfade",
-        ) { img ->
-            if (img != null) {
-                Image(
-                    bitmap = img,
+        if (animateTransition) {
+            Crossfade(
+                targetState = bitmap,
+                animationSpec = tween(durationMillis = 150),
+                label = "sprite_crossfade",
+            ) { img ->
+                PokemonSpriteImageOrPlaceholder(
+                    img = img,
+                    speciesId = speciesId,
                     contentDescription = contentDescription,
-                    contentScale = ContentScale.Fit,
+                    size = size,
                     filterQuality = FilterQuality.Medium,
-                    modifier = Modifier.size(size),
                 )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(size * 0.72f)
-                        .clip(CircleShape)
-                        .background(CarbonCardElevated),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "#%03d".format(speciesId),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted,
-                    )
-                }
             }
+        } else {
+            PokemonSpriteImageOrPlaceholder(
+                img = bitmap,
+                speciesId = speciesId,
+                contentDescription = contentDescription,
+                size = size,
+                filterQuality = FilterQuality.Low,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PokemonSpriteImageOrPlaceholder(
+    img: ImageBitmap?,
+    speciesId: Int,
+    contentDescription: String,
+    size: Dp,
+    filterQuality: FilterQuality,
+) {
+    if (img != null) {
+        Image(
+            bitmap = img,
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            filterQuality = filterQuality,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size * 0.72f)
+                .clip(CircleShape)
+                .background(CarbonCardElevated),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "#%03d".format(speciesId),
+                style = MaterialTheme.typography.labelSmall,
+                color = TextMuted,
+            )
         }
     }
 }
@@ -387,6 +420,9 @@ fun ClickableAbilityCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    primaryLabel: String = "Principal",
+    hiddenLabel: String = "Oculta",
+    activeLabel: String = "Activa",
 ) {
     val badgeColor = if (isHidden) StatusAmber else StatusBlue
     Surface(
@@ -413,7 +449,7 @@ fun ClickableAbilityCard(
                     border = BorderStroke(1.dp, badgeColor.copy(alpha = 0.7f)),
                 ) {
                     Text(
-                        text = if (isHidden) "Oculta" else "Principal",
+                        text = if (isHidden) hiddenLabel else primaryLabel,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         color = badgeColor,
@@ -435,7 +471,7 @@ fun ClickableAbilityCard(
                         color = CrimsonAccent,
                     ) {
                         Text(
-                            text = "Activa",
+                            text = activeLabel,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -919,12 +955,101 @@ fun GenerationPickerSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
+fun LanguagePickerSheet(
+    selectedPref: String,
+    activeLang: String,
+    strings: KuroUiStrings,
+    onSelect: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val activeLabel = when (activeLang) {
+        "pt_BR" -> strings.langPtBr
+        "en" -> strings.langEn
+        else -> strings.langEs
+    }
+    val options = listOf(
+        Triple("auto", strings.langAuto, activeLabel),
+        Triple("es", strings.langEs, "ES"),
+        Triple("pt_BR", strings.langPtBr, "PT-BR"),
+        Triple("en", strings.langEn, "EN"),
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = CarbonSurface,
+        contentColor = TextPrimary,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 26.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(strings.langTitle, style = MaterialTheme.typography.titleLarge)
+            Spacer(Modifier.height(2.dp))
+            options.forEach { (code, label, subtitle) ->
+                val isSelected = selectedPref == code
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isSelected) CrimsonDarkBg else CarbonCard,
+                    border = BorderStroke(1.dp, if (isSelected) CrimsonAccent else CarbonBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable {
+                            onSelect(code)
+                            onDismiss()
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = TextPrimary,
+                            )
+                            Text(
+                                text = subtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                            )
+                        }
+                        if (isSelected) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = CrimsonAccent,
+                            ) {
+                                Text(
+                                    text = strings.activeTag,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
 fun PokemonPickerSheet(
     pokemonList: List<PokemonForm>,
     spriteLoader: SpriteLoader,
     title: String = "Seleccionar Pokémon",
     allFormsList: List<PokemonForm>? = null,
     selectedFormId: Int? = null,
+    onlyCaughtLabel: String = "Solo capturados",
+    includeFormsLabel: String = "Formas (Reg/Mega/G-Max)",
     onSelect: (PokemonForm) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -984,7 +1109,7 @@ fun PokemonPickerSheet(
                 FilterChip(
                     selected = onlyCaught,
                     onClick = { onlyCaught = !onlyCaught },
-                    label = { Text("Solo capturados", maxLines = 1) },
+                    label = { Text(onlyCaughtLabel, maxLines = 1) },
                     colors = FilterChipDefaults.filterChipColors(
                         containerColor = CarbonCard,
                         labelColor = TextSecondary,
@@ -1002,7 +1127,7 @@ fun PokemonPickerSheet(
                     FilterChip(
                         selected = includeAltForms,
                         onClick = { includeAltForms = !includeAltForms },
-                        label = { Text("Formas (Reg/Mega/G-Max)", maxLines = 1) },
+                        label = { Text(includeFormsLabel, maxLines = 1) },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = CarbonCard,
                             labelColor = TextSecondary,
@@ -1024,7 +1149,7 @@ fun PokemonPickerSheet(
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                items(filtered, key = { it.formId }) { mon ->
+                items(filtered, key = { it.formId }, contentType = { "picker_row" }) { mon ->
                     DsPokemonListRow(
                         pokemon = mon,
                         spriteLoader = spriteLoader,

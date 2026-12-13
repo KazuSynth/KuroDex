@@ -10,7 +10,7 @@ object DatabaseAssetHelper {
     private const val LOCAL_DB_NAME = "kurodex_pokedex.db"
     private const val PREFS_NAME = "kurodex_db_meta"
     private const val KEY_DB_ASSET_VERSION = "asset_version"
-    private const val CURRENT_ASSET_VERSION = 2
+    private const val CURRENT_ASSET_VERSION = 3
 
     @Synchronized
     fun openDatabase(context: Context): SQLiteDatabase {
