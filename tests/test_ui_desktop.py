@@ -33,6 +33,10 @@ def window(qtbot, tmp_path: Path, qapp):
     qtbot.wait(50)
     yield win
     win.close()
+    for suffix in ("", "-wal", "-shm"):
+        p = Path(f"{copy_db}{suffix}")
+        if p.exists():
+            p.unlink(missing_ok=True)
 
 
 def test_mainwindow_kurodex_branding_generations_respaldo_and_no_sync(window: MainWindow) -> None:

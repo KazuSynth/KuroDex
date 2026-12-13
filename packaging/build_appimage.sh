@@ -103,7 +103,7 @@ RUNTIME_BIN="$TOOLS_DIR/runtime-${ARCH}"
 if [[ ! -f "$RUNTIME_BIN" ]]; then
   RUNTIME_URL="https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${ARCH}"
   echo "      Descargando runtime AppImage desde $RUNTIME_URL..."
-  curl -fsSL -o "$RUNTIME_BIN" "$RUNTIME_URL"
+  curl -fsSL --retry 3 --retry-delay 2 -o "$RUNTIME_BIN" "$RUNTIME_URL"
 fi
 
 if command -v appimagetool >/dev/null 2>&1; then
@@ -113,7 +113,7 @@ else
   if [[ ! -x "$TOOL_BIN" ]]; then
     URL="https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${ARCH}.AppImage"
     echo "      Descargando appimagetool desde $URL..."
-    curl -fsSL -o "$TOOL_BIN" "$URL"
+    curl -fsSL --retry 3 --retry-delay 2 -o "$TOOL_BIN" "$URL"
     chmod +x "$TOOL_BIN"
   fi
   APPIMAGETOOL_CMD=("$TOOL_BIN" --appimage-extract-and-run)

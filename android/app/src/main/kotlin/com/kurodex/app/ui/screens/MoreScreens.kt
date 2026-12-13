@@ -256,7 +256,7 @@ private fun EncyclopediaContent(
                                     Text(nat.nameEn, style = MaterialTheme.typography.labelSmall, color = TextMuted)
                                 }
                                 Text(
-                                    text = nat.summaryEs,
+                                    text = KuroI18n.localizeNatureSummary(nat.increasedStat, nat.decreasedStat, s.langCode),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (nat.isNeutral) TextSecondary else StatusGreen,

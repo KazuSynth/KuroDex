@@ -43,6 +43,7 @@ from core import (
     export_showdown,
     import_showdown,
 )
+from core.i18n import tr
 from ui_desktop.app_state import AppController, SpriteManager
 from ui_desktop.widgets.controls import NoWheelComboBox, SearchableComboBox
 from ui_desktop.widgets.ds_list_delegate import (
@@ -61,14 +62,14 @@ class _ShowdownDialog(QDialog):
 
     def __init__(self, initial_text: str, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Importar / Exportar formato Pokémon Showdown")
+        self.setWindowTitle(tr("showdown_title"))
         self.resize(560, 440)
         self.imported_text: str | None = None
 
         lay = QVBoxLayout(self)
         lay.setSpacing(10)
 
-        hint = QLabel("Copia el texto para exportarlo a Pokémon Showdown, o pega un equipo y pulsa Importar:")
+        hint = QLabel(tr("showdown_hint"))
         hint.setWordWrap(True)
         hint.setProperty("role", "muted")
         lay.addWidget(hint)
@@ -78,16 +79,16 @@ class _ShowdownDialog(QDialog):
         lay.addWidget(self._editor, stretch=1)
 
         row = QHBoxLayout()
-        copy_btn = QPushButton("Copiar al portapapeles")
+        copy_btn = QPushButton(tr("showdown_copy"))
         copy_btn.clicked.connect(self._copy)
         row.addWidget(copy_btn)
         row.addStretch()
 
-        cancel_btn = QPushButton("Cerrar")
+        cancel_btn = QPushButton(tr("showdown_close"))
         cancel_btn.clicked.connect(self.reject)
         row.addWidget(cancel_btn)
 
-        import_btn = QPushButton("Importar equipo")
+        import_btn = QPushButton(tr("showdown_import"))
         import_btn.setProperty("variant", "primary")
         import_btn.clicked.connect(self._do_import)
         row.addWidget(import_btn)
@@ -128,11 +129,11 @@ class _TeamSlotCard(QFrame):
         self._empty_box = QWidget()
         el = QVBoxLayout(self._empty_box)
         el.setAlignment(Qt.AlignCenter)
-        add_btn = QPushButton(f"+ Ranura {slot_index + 1}\nAñadir Pokémon")
-        add_btn.setCursor(Qt.PointingHandCursor)
-        add_btn.setMinimumHeight(74)
-        add_btn.clicked.connect(lambda: self.pick_requested.emit(self._slot_index))
-        el.addWidget(add_btn)
+        self._add_btn = QPushButton(tr("team_slot_add", slot=slot_index + 1))
+        self._add_btn.setCursor(Qt.PointingHandCursor)
+        self._add_btn.setMinimumHeight(74)
+        self._add_btn.clicked.connect(lambda: self.pick_requested.emit(self._slot_index))
+        el.addWidget(self._add_btn)
         self._root.addWidget(self._empty_box)
 
         # Filled State
@@ -163,13 +164,13 @@ class _TeamSlotCard(QFrame):
         title_col.addLayout(self._types_row)
         top.addLayout(title_col, stretch=1)
 
-        rem_btn = QPushButton("×")
-        rem_btn.setFixedSize(28, 28)
-        rem_btn.setStyleSheet("padding: 0px; font-size: 16px; font-weight: 700; color: #f87171;")
-        rem_btn.setToolTip("Quitar de esta ranura")
-        rem_btn.setCursor(Qt.PointingHandCursor)
-        rem_btn.clicked.connect(lambda: self.remove_requested.emit(self._slot_index))
-        top.addWidget(rem_btn, alignment=Qt.AlignTop)
+        self._rem_btn = QPushButton("×")
+        self._rem_btn.setFixedSize(28, 28)
+        self._rem_btn.setStyleSheet("padding: 0px; font-size: 16px; font-weight: 700; color: #f87171;")
+        self._rem_btn.setToolTip(tr("team_remove_tip"))
+        self._rem_btn.setCursor(Qt.PointingHandCursor)
+        self._rem_btn.clicked.connect(lambda: self.remove_requested.emit(self._slot_index))
+        top.addWidget(self._rem_btn, alignment=Qt.AlignTop)
         fl.addLayout(top)
 
         # Ability & Nature row
@@ -179,13 +180,13 @@ class _TeamSlotCard(QFrame):
         self._ability_combo.currentIndexChanged.connect(self._on_edits)
         ab_nat.addWidget(self._ability_combo, stretch=1)
 
-        self._nature_combo = SearchableComboBox("Naturaleza...")
+        self._nature_combo = SearchableComboBox(tr("team_nature_ph"))
         self._nature_combo.currentIndexChanged.connect(self._on_edits)
         ab_nat.addWidget(self._nature_combo, stretch=1)
         fl.addLayout(ab_nat)
 
         self._item_input = QLineEdit()
-        self._item_input.setPlaceholderText("Objeto (opcional, ej. Restos)")
+        self._item_input.setPlaceholderText(tr("team_item_ph"))
         self._item_input.textChanged.connect(self._on_edits)
         fl.addWidget(self._item_input)
 
@@ -194,7 +195,7 @@ class _TeamSlotCard(QFrame):
         mv_grid.setSpacing(5)
         self._move_combos: list[SearchableComboBox] = []
         for idx in range(4):
-            cb = SearchableComboBox(f"Mov. {idx + 1}...")
+            cb = SearchableComboBox(tr("team_move_ph", n=idx + 1))
             cb.currentIndexChanged.connect(self._on_edits)
             self._move_combos.append(cb)
             mv_grid.addWidget(cb, idx // 2, idx % 2)
@@ -264,19 +265,19 @@ class _TeamSlotCard(QFrame):
             self._ability_combo.setEnabled(True)
             sel_ab_idx = 0
             for idx, (ab, is_hidden) in enumerate(mon.all_abilities):
-                self._ability_combo.addItem(f"{ab.name}{' (Oc.)' if is_hidden else ''}", ab)
+                self._ability_combo.addItem(f"{ab.name}{tr('team_hidden_short') if is_hidden else ''}", ab)
                 if member.active_ability and ab.id == member.active_ability.id:
                     sel_ab_idx = idx
             self._ability_combo.setCurrentIndex(sel_ab_idx)
         else:
             self._ability_combo.setEnabled(False)
-            self._ability_combo.addItem("Sin habilidad", None)
+            self._ability_combo.addItem(tr("team_no_ability"), None)
         self._ability_combo.blockSignals(False)
 
         # Populate Natures
         self._nature_combo.blockSignals(True)
         self._nature_combo.clear()
-        self._nature_combo.addItem("Naturaleza...", None)
+        self._nature_combo.addItem(tr("team_nature_ph"), None)
         sel_nat_idx = 0
         for idx, nat in enumerate(self._ctrl.repo.list_natures(), start=1):
             self._nature_combo.addItem(f"{nat.name} ({nat.summary_es})", nat)
@@ -303,7 +304,7 @@ class _TeamSlotCard(QFrame):
         for idx, cb in enumerate(self._move_combos):
             cb.blockSignals(True)
             cb.clear()
-            cb.addItem(f"Mov. {idx + 1}...", None)
+            cb.addItem(tr("team_move_ph", n=idx + 1), None)
             chosen_id = member.moves[idx].id if idx < len(member.moves) else None
             sel_m_idx = 0
             for m_idx, mv in enumerate(unique_moves, start=1):
@@ -312,6 +313,18 @@ class _TeamSlotCard(QFrame):
                     sel_m_idx = m_idx
             cb.setCurrentIndex(sel_m_idx)
             cb.blockSignals(False)
+
+    def retranslate_ui(self) -> None:
+        self._add_btn.setText(tr("team_slot_add", slot=self._slot_index + 1))
+        self._rem_btn.setToolTip(tr("team_remove_tip"))
+        self._item_input.setPlaceholderText(tr("team_item_ph"))
+        if self._member is not None:
+            reloaded = self._ctrl.repo.get_pokemon_form(
+                self._member.pokemon.form_id, self._ctrl.active_game.id, profile_id=self._ctrl.active_profile_id
+            )
+            if reloaded is not None:
+                self._member.pokemon = reloaded
+            self.set_member(self._member)
 
     def _on_edits(self) -> None:
         if self._member is None:
@@ -353,24 +366,24 @@ class TeamView(QWidget):
         self._saved_combo.setMinimumWidth(140)
         self._saved_combo.currentIndexChanged.connect(self._on_saved_team_selected)
 
-        self._team_name_input = QLineEdit("Mi Equipo")
+        self._team_name_input = QLineEdit(tr("team_default_name"))
         self._team_name_input.setMinimumWidth(130)
-        self._team_name_input.setPlaceholderText("Nombre del equipo...")
+        self._team_name_input.setPlaceholderText(tr("team_name_ph"))
 
-        self._save_btn = QPushButton("Guardar")
+        self._save_btn = QPushButton(tr("btn_save"))
         self._save_btn.clicked.connect(self._save_current_team)
 
-        self._new_btn = QPushButton("Limpiar")
+        self._new_btn = QPushButton(tr("btn_clear"))
         self._new_btn.clicked.connect(self._clear_team)
 
-        self._del_btn = QPushButton("Eliminar")
+        self._del_btn = QPushButton(tr("btn_delete"))
         self._del_btn.clicked.connect(self._delete_current_team)
 
         self._showdown_btn = QPushButton("Showdown")
-        self._showdown_btn.setToolTip("Importar / Exportar formato Pokémon Showdown")
+        self._showdown_btn.setToolTip(tr("showdown_tip"))
         self._showdown_btn.clicked.connect(self._open_showdown_dialog)
 
-        self._suggest_btn = QPushButton("Sugerir Pokémon")
+        self._suggest_btn = QPushButton(tr("btn_suggest"))
         self._suggest_btn.setProperty("variant", "primary")
         self._suggest_btn.clicked.connect(self._run_recommender)
 
@@ -407,12 +420,12 @@ class TeamView(QWidget):
 
         # Header + Score + Alerts
         dhead = QHBoxLayout()
-        dtitle = QLabel("Diagnóstico Estratégico en Tiempo Real")
-        dtitle.setProperty("role", "pageTitle")
-        dhead.addWidget(dtitle)
+        self._dtitle = QLabel(tr("team_diag_title"))
+        self._dtitle.setProperty("role", "pageTitle")
+        dhead.addWidget(self._dtitle)
         dhead.addStretch()
 
-        self._score_lbl = QLabel("Balance: 0 / 100")
+        self._score_lbl = QLabel(tr("team_balance", score=0))
         self._score_lbl.setProperty("role", "totalBadge")
         dhead.addWidget(self._score_lbl)
         dl.addLayout(dhead)
@@ -429,7 +442,7 @@ class TeamView(QWidget):
         self._matrix_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._matrix_table.setAlternatingRowColors(True)
         self._matrix_table.setMinimumHeight(340)
-        self._analysis_tabs.addTab(self._matrix_table, "Matriz Defensiva (Habilidades)")
+        self._analysis_tabs.addTab(self._matrix_table, tr("team_tab_matrix"))
 
         # Tab 2: Offensive Coverage & Roles
         off_tab = QWidget()
@@ -437,27 +450,29 @@ class TeamView(QWidget):
         off_lay.setContentsMargins(6, 10, 6, 6)
         off_lay.setSpacing(10)
 
-        self._split_summary = QLabel("Añade Pokémon para analizar la cobertura ofensiva y el balance Físico/Especial.")
+        self._split_summary = QLabel(tr("team_offense_empty"))
         self._split_summary.setWordWrap(True)
         off_lay.addWidget(self._split_summary)
 
-        cov_title = QLabel("Tipos cubiertos con daño supereficaz")
-        cov_title.setProperty("role", "resistTitle")
-        off_lay.addWidget(cov_title)
+        self._cov_title = QLabel(tr("team_covered_title"))
+        self._cov_title.setProperty("role", "resistTitle")
+        off_lay.addWidget(self._cov_title)
         self._covered_flow = FlowWidget(h_spacing=5, v_spacing=5)
         off_lay.addWidget(self._covered_flow)
 
-        uncov_title = QLabel("Tipos sin cobertura supereficaz")
-        uncov_title.setProperty("role", "weakTitle")
-        off_lay.addWidget(uncov_title)
+        self._uncov_title = QLabel(tr("team_uncovered_title"))
+        self._uncov_title.setProperty("role", "weakTitle")
+        off_lay.addWidget(self._uncov_title)
         self._uncovered_flow = FlowWidget(h_spacing=5, v_spacing=5)
         off_lay.addWidget(self._uncovered_flow)
         off_lay.addStretch()
-        self._analysis_tabs.addTab(off_tab, "Cobertura Ofensiva y Split")
+        self._analysis_tabs.addTab(off_tab, tr("team_tab_offense"))
 
         # Tab 3: Speed Tiers
         self._speed_table = QTableWidget(0, 4)
-        self._speed_table.setHorizontalHeaderLabels(["Pokémon", "Vel. Base", "Vel. Efectiva", "Referencia"])
+        self._speed_table.setHorizontalHeaderLabels(
+            ["Pokémon", tr("team_speed_col_base"), tr("team_speed_col_eff"), tr("team_speed_col_ref")]
+        )
         self._speed_table.verticalHeader().setVisible(False)
         self._speed_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self._speed_table.setAlternatingRowColors(True)
@@ -466,18 +481,18 @@ class TeamView(QWidget):
         sh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
         sh.setSectionResizeMode(2, QHeaderView.ResizeToContents)
         sh.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        self._analysis_tabs.addTab(self._speed_table, "Verificador de Velocidad (Speed Tiers)")
+        self._analysis_tabs.addTab(self._speed_table, tr("team_tab_speed"))
 
         # Tab 4: Smart Recommender
         rec_tab = QWidget()
         self._rec_lay = QVBoxLayout(rec_tab)
         self._rec_lay.setContentsMargins(6, 10, 6, 6)
         self._rec_lay.setSpacing(8)
-        rec_hint = QLabel("Pulsa «Sugerir Pokémon» para calcular incorporaciones óptimas según las debilidades y reglas del juego activo.")
-        rec_hint.setProperty("role", "muted")
-        self._rec_lay.addWidget(rec_hint)
+        self._rec_hint = QLabel(tr("team_rec_hint"))
+        self._rec_hint.setProperty("role", "muted")
+        self._rec_lay.addWidget(self._rec_hint)
         self._rec_lay.addStretch()
-        self._analysis_tabs.addTab(rec_tab, "Recomendaciones Inteligentes")
+        self._analysis_tabs.addTab(rec_tab, tr("team_tab_recs"))
 
         dl.addWidget(self._analysis_tabs)
         body_lay.addWidget(dash)
@@ -485,10 +500,33 @@ class TeamView(QWidget):
         root.addWidget(scroll, stretch=1)
 
         self._ctrl.game_changed.connect(self._on_game_changed)
+        self._ctrl.language_changed.connect(self.retranslate_ui)
         self._ctrl.add_to_team_requested.connect(self.add_pokemon_to_next_slot)
         self._ctrl.add_member_to_team_requested.connect(self.add_member_to_next_slot)
 
         self._refresh_saved_teams_combo()
+        self._reanalyze()
+
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._team_name_input.setPlaceholderText(tr("team_name_ph"))
+        self._save_btn.setText(tr("btn_save"))
+        self._new_btn.setText(tr("btn_clear"))
+        self._del_btn.setText(tr("btn_delete"))
+        self._showdown_btn.setToolTip(tr("showdown_tip"))
+        self._suggest_btn.setText(tr("btn_suggest"))
+        self._dtitle.setText(tr("team_diag_title"))
+        self._analysis_tabs.setTabText(0, tr("team_tab_matrix"))
+        self._analysis_tabs.setTabText(1, tr("team_tab_offense"))
+        self._analysis_tabs.setTabText(2, tr("team_tab_speed"))
+        self._analysis_tabs.setTabText(3, tr("team_tab_recs"))
+        self._cov_title.setText(tr("team_covered_title"))
+        self._uncov_title.setText(tr("team_uncovered_title"))
+        self._speed_table.setHorizontalHeaderLabels(
+            ["Pokémon", tr("team_speed_col_base"), tr("team_speed_col_eff"), tr("team_speed_col_ref")]
+        )
+        self._refresh_saved_teams_combo()
+        for card in self._slot_cards:
+            card.retranslate_ui()
         self._reanalyze()
 
     def _layout_toolbar(self, compact: bool) -> None:
@@ -538,10 +576,10 @@ class TeamView(QWidget):
                 self._slot_cards[idx].set_member(member)
                 self._reanalyze()
                 self._ctrl.status_message.emit(
-                    f"{member.pokemon.display_name} añadido al equipo (ranura {idx + 1}) con su configuración guardada."
+                    tr("team_added_build_msg", name=member.pokemon.display_name, slot=idx + 1)
                 )
                 return
-        self._ctrl.status_message.emit("El equipo ya tiene 6 integrantes. Libera una ranura para añadir más.")
+        self._ctrl.status_message.emit(tr("team_full_msg"))
 
     def add_pokemon_to_next_slot(self, pokemon: PokemonForm, ability: AbilityInfo | None = None) -> None:
         """Add Pokémon from Pokédex detail view into the first open slot."""
@@ -555,9 +593,11 @@ class TeamView(QWidget):
                 self._slots[idx] = member
                 self._slot_cards[idx].set_member(member)
                 self._reanalyze()
-                self._ctrl.status_message.emit(f"{pokemon.display_name} añadido al equipo (ranura {idx + 1}).")
+                self._ctrl.status_message.emit(
+                    tr("team_added_msg", name=pokemon.display_name, slot=idx + 1)
+                )
                 return
-        self._ctrl.status_message.emit("El equipo ya tiene 6 integrantes. Libera una ranura para añadir más.")
+        self._ctrl.status_message.emit(tr("team_full_msg"))
 
     def _active_members(self) -> list[TeamMember]:
         return [m for m in self._slots if m is not None]
@@ -595,7 +635,7 @@ class TeamView(QWidget):
 
     def _clear_team(self) -> None:
         self._current_team_id = None
-        self._team_name_input.setText("Nuevo Equipo")
+        self._team_name_input.setText(tr("team_new_name"))
         for idx in range(6):
             self._slots[idx] = None
             self._slot_cards[idx].set_member(None)
@@ -608,7 +648,7 @@ class TeamView(QWidget):
     def _refresh_saved_teams_combo(self) -> None:
         self._saved_combo.blockSignals(True)
         self._saved_combo.clear()
-        self._saved_combo.addItem("Equipos guardados...", None)
+        self._saved_combo.addItem(tr("team_saved_combo"), None)
         for team in self._ctrl.repo.list_teams(self._ctrl.active_game.id):
             self._saved_combo.addItem(team.team_name, team)
         self._saved_combo.blockSignals(False)
@@ -716,7 +756,7 @@ class TeamView(QWidget):
                 self._slot_cards[slot.slot_index].set_role_text(report.member_roles[member_idx])
                 member_idx += 1
 
-        self._score_lbl.setText(f"Balance: {report.balance_score} / 100")
+        self._score_lbl.setText(tr("team_balance", score=report.balance_score))
 
         # Alerts & Warnings
         while self._alerts_box.count():
@@ -750,7 +790,9 @@ class TeamView(QWidget):
             self._alerts_box.addWidget(box)
 
         # Defensive Matrix Table
-        headers = ["Tipo"] + [m.pokemon.display_name for m in members] + ["Déb.", "Res.", "Inm."]
+        headers = [tr("col_type")] + [m.pokemon.display_name for m in members] + [
+            tr("team_col_weak"), tr("team_col_res"), tr("team_col_imm")
+        ]
         self._matrix_table.setColumnCount(len(headers))
         self._matrix_table.setHorizontalHeaderLabels(headers)
         self._matrix_table.setRowCount(len(report.active_types))
@@ -803,20 +845,27 @@ class TeamView(QWidget):
 
         # Offensive Coverage & Split
         split_rule = (
-            "División Físico/Especial individual (Gen IV+)"
+            tr("team_split_modern")
             if game.has_physical_special_split
-            else f"Regla clásica por tipo elemental (Gen {game.roman_generation})"
+            else tr("team_split_classic", roman=game.roman_generation)
         )
         self._split_summary.setText(
-            f"{split_rule}  •  Físicos: {report.physical_attackers}  |  Especiales: {report.special_attackers}  |  Mixtos: {report.mixed_attackers}  •  "
-            f"Cobertura: {len(report.covered_types)}/{len(report.active_types)} tipos"
+            tr(
+                "team_offense_summary",
+                rule=split_rule,
+                phys=report.physical_attackers,
+                spec=report.special_attackers,
+                mixed=report.mixed_attackers,
+                cov=len(report.covered_types),
+                total=len(report.active_types),
+            )
         )
         self._covered_flow.clear()
         for t in report.covered_types:
             self._covered_flow.addWidget(TypeBadge(t, compact=True))
         self._uncovered_flow.clear()
         if not report.uncovered_types:
-            ok = QLabel("¡Cobertura total sobre todos los tipos activos!")
+            ok = QLabel(tr("team_full_cov"))
             ok.setStyleSheet("color: #4ade80; font-weight: 600;")
             self._uncovered_flow.addWidget(ok)
         else:
@@ -855,7 +904,7 @@ class TeamView(QWidget):
                 w.deleteLater()
 
         if not recs:
-            lbl = QLabel("No se encontraron recomendaciones adicionales.")
+            lbl = QLabel(tr("team_no_recs"))
             lbl.setProperty("role", "muted")
             self._rec_lay.addWidget(lbl)
             self._rec_lay.addStretch()
@@ -906,7 +955,7 @@ class TeamView(QWidget):
             info.addWidget(reasons_lbl)
             cl.addLayout(info, stretch=1)
 
-            add_btn = QPushButton("+ Añadir")
+            add_btn = QPushButton(tr("team_add_btn"))
             add_btn.setProperty("variant", "primary")
             add_btn.setCursor(Qt.PointingHandCursor)
             add_btn.clicked.connect(

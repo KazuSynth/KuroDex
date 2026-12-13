@@ -16,6 +16,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.models import AbilityInfo, GameContext, PokemonForm
 from ui_desktop.app_state import AppController
 from ui_desktop.widgets.controls import ClickableAbilityCard, NoWheelComboBox, SearchableComboBox
@@ -47,16 +48,16 @@ class _CompareColumn(QFrame):
         lay.setSpacing(10)
 
         head = QHBoxLayout()
-        lbl = QLabel(side_label)
-        lbl.setProperty("role", "sectionTitle")
-        head.addWidget(lbl)
+        self._side_lbl = QLabel(side_label)
+        self._side_lbl.setProperty("role", "sectionTitle")
+        head.addWidget(self._side_lbl)
         head.addStretch()
         lay.addLayout(head)
 
         # Single sleek DS-style Pokémon selector button (replaces old plain dropdown + extra button)
         pick_row = QHBoxLayout()
         pick_row.setSpacing(8)
-        self._pokemon_pick_btn = QPushButton("Seleccionar Pokémon...  ▾")
+        self._pokemon_pick_btn = QPushButton(tr("compare_pick_btn"))
         self._pokemon_pick_btn.setIconSize(QSize(28, 28))
         self._pokemon_pick_btn.setMinimumHeight(38)
         self._pokemon_pick_btn.setCursor(Qt.PointingHandCursor)
@@ -65,7 +66,7 @@ class _CompareColumn(QFrame):
             "background-color: #1a1e24; border: 1px solid #303744; border-radius: 8px; }"
             "QPushButton:hover { border-color: #dc2626; background-color: #21262e; }"
         )
-        self._pokemon_pick_btn.setToolTip("Abrir lista de Pokémon con sprites estilo Nintendo DS")
+        self._pokemon_pick_btn.setToolTip(tr("compare_pick_tip"))
         self._pokemon_pick_btn.clicked.connect(self._open_ds_picker)
         pick_row.addWidget(self._pokemon_pick_btn, stretch=2)
 
@@ -74,7 +75,7 @@ class _CompareColumn(QFrame):
         pick_row.addWidget(self._form_combo, stretch=1)
         lay.addLayout(pick_row)
 
-        self._version_combo = SearchableComboBox("Buscar generación...")
+        self._version_combo = SearchableComboBox(tr("compare_search_gen"))
         self._version_combo.currentIndexChanged.connect(self._on_version_changed)
         lay.addWidget(self._version_combo)
         self._version_combo.hide()
@@ -133,9 +134,9 @@ class _CompareColumn(QFrame):
         weak_box.setProperty("surface", "weakness")
         wl = QVBoxLayout(weak_box)
         wl.setContentsMargins(10, 8, 10, 10)
-        wt = QLabel("Debilidades")
-        wt.setProperty("role", "weakTitle")
-        wl.addWidget(wt)
+        self._weak_title = QLabel(tr("compare_weak"))
+        self._weak_title.setProperty("role", "weakTitle")
+        wl.addWidget(self._weak_title)
         self._weak_flow = FlowWidget(h_spacing=5, v_spacing=5)
         wl.addWidget(self._weak_flow)
         lay.addWidget(weak_box)
@@ -144,9 +145,9 @@ class _CompareColumn(QFrame):
         res_box.setProperty("surface", "resistance")
         rl = QVBoxLayout(res_box)
         rl.setContentsMargins(10, 8, 10, 10)
-        rt = QLabel("Resistencias e Inmunidades")
-        rt.setProperty("role", "resistTitle")
-        rl.addWidget(rt)
+        self._res_title = QLabel(tr("compare_res_imm"))
+        self._res_title.setProperty("role", "resistTitle")
+        rl.addWidget(self._res_title)
         self._res_flow = FlowWidget(h_spacing=5, v_spacing=5)
         rl.addWidget(self._res_flow)
         lay.addWidget(res_box)
@@ -236,7 +237,7 @@ class _CompareColumn(QFrame):
             self,
             sprites=self._ctrl.sprites,
             generation_id=self._ctrl.active_game.generation_id,
-            title="Seleccionar Pokémon para comparar",
+            title=tr("compare_pick_title"),
         )
         if dlg.exec() == QDialog.Accepted and dlg.selected_pokemon is not None:
             mon = dlg.selected_pokemon
@@ -355,7 +356,7 @@ class _CompareColumn(QFrame):
             member = self._ctrl.repo.build_team_member_from_tracker(
                 mon.form_id, game.id, profile_id=self._ctrl.active_profile_id
             )
-            parts = [f"★ Capturado (Nv. {mon.caught_level})"]
+            parts = [tr("compare_caught_tag", level=mon.caught_level)]
             if mon.nickname:
                 parts.append(f"«{mon.nickname}»")
             if member and member.nature:
@@ -363,7 +364,7 @@ class _CompareColumn(QFrame):
             if mon.caught_item:
                 parts.append(f"@ {mon.caught_item}")
             if member and member.moves:
-                parts.append("Movs: " + ", ".join(m.name for m in member.moves))
+                parts.append(tr("compare_moves_prefix", moves=", ".join(m.name for m in member.moves)))
             self._caught_build_lbl.setText(" · ".join(parts))
             self._caught_build_lbl.show()
         else:
@@ -386,7 +387,7 @@ class _CompareColumn(QFrame):
             self._abilities_desc_frame.hide()
             return
         if not self._column_game.has_abilities:
-            lbl = QLabel(f"Sin habilidades en Gen {self._column_game.roman_generation}")
+            lbl = QLabel(tr("compare_no_ab_gen", roman=self._column_game.roman_generation))
             lbl.setProperty("role", "muted")
             self._abilities_desc_lay.addWidget(lbl)
             self._abilities_desc_frame.show()
@@ -417,7 +418,7 @@ class _CompareColumn(QFrame):
             self._current, ability=self._selected_ability
         )
         if not profile.weaknesses:
-            lbl = QLabel("Ninguna")
+            lbl = QLabel(tr("none_label"))
             lbl.setProperty("role", "muted")
             self._weak_flow.addWidget(lbl)
         else:
@@ -425,7 +426,7 @@ class _CompareColumn(QFrame):
                 tag = "4x" if m >= 4.0 else (f"{m:g}x" if m != 2.0 else "")
                 self._weak_flow.addWidget(TypeBadge(t, multiplier_text=tag, compact=True))
         if not profile.resistances and not profile.immunities:
-            lbl = QLabel("Ninguna")
+            lbl = QLabel(tr("none_label"))
             lbl.setProperty("role", "muted")
             self._res_flow.addWidget(lbl)
         else:
@@ -434,6 +435,17 @@ class _CompareColumn(QFrame):
             for t, m in profile.resistances:
                 tag = "¼x" if m <= 0.25 else ""
                 self._res_flow.addWidget(TypeBadge(t, multiplier_text=tag, compact=True))
+
+    def retranslate_ui(self) -> None:
+        self._pokemon_pick_btn.setToolTip(tr("compare_pick_tip"))
+        self._weak_title.setText(tr("compare_weak"))
+        self._res_title.setText(tr("compare_res_imm"))
+        self._version_combo_ids = []
+        self._form_combo_ids = []
+        if self._current is not None:
+            self.set_species_id(self._current.species_id, form_id=self._current.form_id)
+        else:
+            self._pokemon_pick_btn.setText(tr("compare_pick_btn"))
 
 
 class CompareView(QWidget):
@@ -448,15 +460,15 @@ class CompareView(QWidget):
         outer.setSpacing(12)
 
         top_bar = QHBoxLayout()
-        title = QLabel("Comparador Lado a Lado")
-        title.setProperty("role", "pageTitle")
-        top_bar.addWidget(title)
+        self._title_lbl = QLabel(tr("compare_header"))
+        self._title_lbl.setProperty("role", "pageTitle")
+        top_bar.addWidget(self._title_lbl)
         top_bar.addStretch()
 
-        swap_btn = QPushButton("Intercambiar")
-        swap_btn.setCursor(Qt.PointingHandCursor)
-        swap_btn.clicked.connect(self._swap_sides)
-        top_bar.addWidget(swap_btn)
+        self._swap_btn = QPushButton(tr("compare_swap"))
+        self._swap_btn.setCursor(Qt.PointingHandCursor)
+        self._swap_btn.clicked.connect(self._swap_sides)
+        top_bar.addWidget(self._swap_btn)
         outer.addLayout(top_bar)
 
         scroll = QScrollArea()
@@ -478,10 +490,10 @@ class CompareView(QWidget):
         dl.setContentsMargins(14, 16, 14, 16)
         dl.setSpacing(10)
 
-        dtitle = QLabel("Diferencias (A vs B)")
-        dtitle.setProperty("role", "sectionTitle")
-        dtitle.setAlignment(Qt.AlignCenter)
-        dl.addWidget(dtitle)
+        self._dtitle = QLabel(tr("compare_diff_title"))
+        self._dtitle.setProperty("role", "sectionTitle")
+        self._dtitle.setAlignment(Qt.AlignCenter)
+        dl.addWidget(self._dtitle)
 
         self._delta_labels: dict[str, QLabel] = {}
         for key in ("HP", "ATQ", "DEF", "ATQ. ESP", "DEF. ESP", "VEL", "TOTAL"):
@@ -518,8 +530,17 @@ class CompareView(QWidget):
         self._right.changed.connect(self._recompute_deltas)
         self._ctrl.game_changed.connect(self._on_game_changed)
         self._ctrl.profile_changed.connect(lambda _p: self._load_for_active_game())
+        self._ctrl.language_changed.connect(self.retranslate_ui)
 
         self._load_for_active_game()
+
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._title_lbl.setText(tr("compare_header"))
+        self._swap_btn.setText(tr("compare_swap"))
+        self._dtitle.setText(tr("compare_diff_title"))
+        self._left.retranslate_ui()
+        self._right.retranslate_ui()
+        self._recompute_deltas()
 
     def set_compact_mode(self, compact: bool) -> None:
         if compact:
@@ -583,12 +604,12 @@ class CompareView(QWidget):
                 if key != "TOTAL":
                     b_wins += 1
             else:
-                lbl.setText("Empate")
+                lbl.setText(tr("compare_tie"))
                 lbl.setStyleSheet("color: #9ca3af;")
 
         if a.bst > b.bst:
-            self._verdict_lbl.setText(f"{a.name} lidera en Total (+{a.bst - b.bst}) y gana en {a_wins} de 6 stats.")
+            self._verdict_lbl.setText(tr("compare_verdict_lead", name=a.name, diff=a.bst - b.bst, wins=a_wins))
         elif b.bst > a.bst:
-            self._verdict_lbl.setText(f"{b.name} lidera en Total (+{b.bst - a.bst}) y gana en {b_wins} de 6 stats.")
+            self._verdict_lbl.setText(tr("compare_verdict_lead", name=b.name, diff=b.bst - a.bst, wins=b_wins))
         else:
-            self._verdict_lbl.setText(f"Empate exacto en Total ({a.bst}).")
+            self._verdict_lbl.setText(tr("compare_verdict_tie", bst=a.bst))

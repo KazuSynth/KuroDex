@@ -147,7 +147,7 @@ class MainWindow(QMainWindow):
         elif idx == 5:
             view = BackupView(self._ctrl)
         else:
-            view = HelpView()
+            view = HelpView(self._ctrl)
 
         old_placeholder = self._stack.widget(idx)
         self._stack.removeWidget(old_placeholder)

@@ -665,6 +665,7 @@ fun EvolutionTreeSection(
     shiny: Boolean,
     spriteLoader: SpriteLoader,
     onStageClick: (EvolutionStage) -> Unit,
+    branchedFmt: String = "Evoluciona en (%d formas)",
 ) {
     if (stages.isEmpty()) return
 
@@ -709,7 +710,7 @@ fun EvolutionTreeSection(
                         onClick = onStageClick,
                     )
                     Text(
-                        text = "Evoluciona en (${level1.size} formas)",
+                        text = branchedFmt.format(level1.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = TextSecondary,
                     )
@@ -863,6 +864,10 @@ fun GenerationPickerSheet(
     generations: List<GameContext>,
     selectedId: Int,
     title: String = "Seleccionar Generación",
+    searchHint: String = "Buscar generación o región (ej. Teselia, Gen V)...",
+    globalSub: String = "1,296 formas · Regionales, Megas y Gigamax",
+    upToPrefix: String = "Hasta",
+    activeLabel: String = "Activa",
     onSelect: (GameContext) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -893,7 +898,7 @@ fun GenerationPickerSheet(
             KuroSearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Buscar generación o región (ej. Teselia, Gen V)...",
+                placeholder = searchHint,
             )
             Spacer(Modifier.height(10.dp))
             LazyColumn(
@@ -926,8 +931,8 @@ fun GenerationPickerSheet(
                                     color = TextPrimary,
                                 )
                                 Text(
-                                    text = if (gen.isGlobalCatalog) "1,296 formas · Regionales, Megas y Gigamax"
-                                    else "Hasta #${gen.maxSpeciesId} · ${gen.regionTitle}",
+                                    text = if (gen.isGlobalCatalog) globalSub
+                                    else "$upToPrefix #${gen.maxSpeciesId} · ${gen.regionTitle}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = TextSecondary,
                                 )
@@ -938,7 +943,7 @@ fun GenerationPickerSheet(
                                     color = CrimsonAccent,
                                 ) {
                                     Text(
-                                        text = "Activa",
+                                        text = activeLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1048,6 +1053,7 @@ fun PokemonPickerSheet(
     title: String = "Seleccionar Pokémon",
     allFormsList: List<PokemonForm>? = null,
     selectedFormId: Int? = null,
+    searchHint: String = "Buscar por nombre, #número, forma o tipo...",
     onlyCaughtLabel: String = "Solo capturados",
     includeFormsLabel: String = "Formas (Reg/Mega/G-Max)",
     onSelect: (PokemonForm) -> Unit,
@@ -1099,7 +1105,7 @@ fun PokemonPickerSheet(
             KuroSearchField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = "Buscar por nombre, #número, forma o tipo...",
+                placeholder = searchHint,
             )
             Spacer(Modifier.height(8.dp))
             Row(

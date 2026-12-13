@@ -342,46 +342,48 @@ class PokemonDetailPanel(QFrame):
         self._bio_grid = QGridLayout()
         self._bio_grid.setSpacing(6)
         self._bio_fields: dict[str, QLabel] = {}
+        self._bio_title_labels: dict[str, QLabel] = {}
         bio_specs = [
-            ("height", "Altura"),
-            ("weight", "Peso"),
-            ("gender", "Género"),
-            ("capture", "Ratio captura"),
-            ("growth", "Crecimiento"),
-            ("eggs", "Grupos huevo"),
+            ("height", "bio_height"),
+            ("weight", "bio_weight"),
+            ("gender", "bio_gender"),
+            ("capture", "bio_capture"),
+            ("growth", "bio_growth"),
+            ("eggs", "bio_eggs"),
         ]
-        for idx, (k, title) in enumerate(bio_specs):
+        for idx, (k, tr_key) in enumerate(bio_specs):
             card = QFrame()
             card.setProperty("surface", "card")
             cl = QVBoxLayout(card)
             cl.setContentsMargins(8, 6, 8, 6)
             cl.setSpacing(2)
-            t_lbl = QLabel(title)
+            t_lbl = QLabel(tr(tr_key))
             t_lbl.setProperty("role", "muted")
             v_lbl = QLabel("—")
             v_lbl.setWordWrap(True)
             cl.addWidget(t_lbl)
             cl.addWidget(v_lbl)
+            self._bio_title_labels[k] = t_lbl
             self._bio_fields[k] = v_lbl
             self._bio_grid.addWidget(card, idx // 2, idx % 2)
         bio_lay.addLayout(self._bio_grid)
 
-        notes_title = QLabel("Notas personales (partida activa)")
-        notes_title.setProperty("role", "sectionTitle")
-        bio_lay.addWidget(notes_title)
+        self._notes_title = QLabel(tr("personal_notes_title"))
+        self._notes_title.setProperty("role", "sectionTitle")
+        bio_lay.addWidget(self._notes_title)
 
         self._nick_input = QLineEdit()
-        self._nick_input.setPlaceholderText("Apodo personal...")
+        self._nick_input.setPlaceholderText(tr("nickname_placeholder"))
         self._notes_input = QLineEdit()
-        self._notes_input.setPlaceholderText("Notas de captura, ruta, naturaleza...")
-        save_notes_btn = QPushButton("Guardar notas")
-        save_notes_btn.clicked.connect(self._save_personal_notes)
+        self._notes_input.setPlaceholderText(tr("notes_placeholder"))
+        self._save_notes_btn = QPushButton(tr("save_notes"))
+        self._save_notes_btn.clicked.connect(self._save_personal_notes)
 
         bio_lay.addWidget(self._nick_input)
         bio_lay.addWidget(self._notes_input)
-        bio_lay.addWidget(save_notes_btn, alignment=Qt.AlignRight)
+        bio_lay.addWidget(self._save_notes_btn, alignment=Qt.AlignRight)
         bio_lay.addStretch()
-        self._tabs.addTab(bio_widget, "Biología")
+        self._tabs.addTab(bio_widget, tr("tab_biology"))
 
         body.addWidget(self._tabs)
         body_scroll.setWidget(self._body_widget)
@@ -433,6 +435,20 @@ class PokemonDetailPanel(QFrame):
         self._enc_table.setHorizontalHeaderLabels(
             [tr("col_location"), tr("col_method"), tr("col_level"), tr("col_chance")]
         )
+        for k, tr_key in (
+            ("height", "bio_height"),
+            ("weight", "bio_weight"),
+            ("gender", "bio_gender"),
+            ("capture", "bio_capture"),
+            ("growth", "bio_growth"),
+            ("eggs", "bio_eggs"),
+        ):
+            if k in self._bio_title_labels:
+                self._bio_title_labels[k].setText(tr(tr_key))
+        self._notes_title.setText(tr("personal_notes_title"))
+        self._nick_input.setPlaceholderText(tr("nickname_placeholder"))
+        self._notes_input.setPlaceholderText(tr("notes_placeholder"))
+        self._save_notes_btn.setText(tr("save_notes"))
         self._add_team_btn.setText(tr("add_to_team_btn"))
         self._version_combo_ids = []
         self._form_combo_ids = []
@@ -635,15 +651,10 @@ class PokemonDetailPanel(QFrame):
             fallback_to_latest_gen=active.is_global_catalog,
         )
         active_method = "level-up"
-        for btn in self._method_group.buttons():
+        for k, btn in self._method_buttons.items():
             if btn.isChecked():
-                active_method = {
-                    "Todos": "all",
-                    "Nivel": "level-up",
-                    "MT/MO": "machine",
-                    "Huevo": "egg",
-                    "Tutor": "tutor",
-                }.get(btn.text(), "level-up")
+                active_method = k
+                break
         self._render_learnset_table(active_method)
 
         # Encounters
@@ -652,7 +663,7 @@ class PokemonDetailPanel(QFrame):
         self._enc_table.setRowCount(0)
         if not encounters:
             self._enc_table.setRowCount(1)
-            msg = QTableWidgetItem(f"No salvaje en {game.short_name} (evolución, evento o intercambio)")
+            msg = QTableWidgetItem(tr("no_wild_msg", short_name=game.short_name))
             msg.setForeground(QColor("#9ca3af"))
             self._enc_table.setItem(0, 0, msg)
             self._enc_table.setSpan(0, 0, 1, 4)
@@ -699,7 +710,7 @@ class PokemonDetailPanel(QFrame):
             self._ability_desc_frame.hide()
             return
         if not self._detail_game.has_abilities:
-            lbl = QLabel(f"Las habilidades no existen en Gen {self._detail_game.roman_generation}")
+            lbl = QLabel(tr("no_abilities_gen", roman=self._detail_game.roman_generation))
             lbl.setProperty("role", "muted")
             lbl.setAlignment(Qt.AlignCenter)
             self._ability_desc_lay.addWidget(lbl)
@@ -731,7 +742,7 @@ class PokemonDetailPanel(QFrame):
         profile = engine.defensive_profile(self._current, ability=self._selected_ability)
 
         if not profile.weaknesses:
-            lbl = QLabel("Ninguna")
+            lbl = QLabel(tr("none_label"))
             lbl.setProperty("role", "muted")
             self._weak_flow.addWidget(lbl)
         else:
@@ -741,7 +752,7 @@ class PokemonDetailPanel(QFrame):
 
         has_any_res = bool(profile.resistances or profile.immunities)
         if not has_any_res:
-            lbl = QLabel("Ninguna")
+            lbl = QLabel(tr("none_label"))
             lbl.setProperty("role", "muted")
             self._resist_flow.addWidget(lbl)
         else:
@@ -776,9 +787,9 @@ class PokemonDetailPanel(QFrame):
             lvl_sort = entry.level if entry.method == "level-up" else 999
             lvl_item = _NumericTableItem(entry.level_display, lvl_sort)
             if entry.method == "level-up" and entry.level == 0:
-                lvl_item.setToolTip("Aprendido automáticamente al evolucionar")
+                lvl_item.setToolTip(tr("lvl_evo_tip"))
             elif entry.method == "level-up" and entry.level == 1:
-                lvl_item.setToolTip("Movimiento inicial / Recordador de movimientos (Nv. 1)")
+                lvl_item.setToolTip(tr("lvl_relearn_tip"))
             self._moves_table.setItem(r, 0, lvl_item)
 
             name_item = QTableWidgetItem(mv.name)
@@ -806,17 +817,13 @@ class PokemonDetailPanel(QFrame):
         # Keep hidden/fallback combo always synchronized without re-entrant clear() on same species
         self._form_combo.blockSignals(True)
         if len(forms) <= 1:
+            single_lbl = tr("single_form_label", roman=game.roman_generation)
             if self._form_combo_ids != [pokemon.form_id]:
                 self._form_combo.clear()
-                self._form_combo.addItem(
-                    f"Forma única · Última versión (Gen {game.roman_generation})",
-                    pokemon.form_id,
-                )
+                self._form_combo.addItem(single_lbl, pokemon.form_id)
                 self._form_combo_ids = [pokemon.form_id]
             else:
-                self._form_combo.setItemText(
-                    0, f"Forma única · Última versión (Gen {game.roman_generation})"
-                )
+                self._form_combo.setItemText(0, single_lbl)
             self._form_combo.setCurrentIndex(0)
             self._form_combo.setEnabled(False)
         else:
@@ -829,7 +836,7 @@ class PokemonDetailPanel(QFrame):
                         "gmax": " [Gigamax]",
                         "special": " [Especial]",
                     }.get(form.form_category, "")
-                    self._form_combo.addItem(f"Forma: {form.form_name}{tag}", form.form_id)
+                    self._form_combo.addItem(tr("form_prefix", name=form.form_name, tag=tag), form.form_id)
                 self._form_combo_ids = new_ids
             sel_idx = next((i for i, f in enumerate(forms) if f.form_id == pokemon.form_id), 0)
             self._form_combo.setCurrentIndex(sel_idx)
@@ -841,7 +848,7 @@ class PokemonDetailPanel(QFrame):
         if len(forms) <= 1:
             self._form_pills_flow.hide()
             self._form_combo.hide()
-            self._single_form_lbl.setText(f"Forma única · Última versión (Gen {game.roman_generation})")
+            self._single_form_lbl.setText(tr("single_form_label", roman=game.roman_generation))
             self._single_form_lbl.show()
         elif len(forms) <= 8:
             self._single_form_lbl.hide()
@@ -890,17 +897,17 @@ class PokemonDetailPanel(QFrame):
         if caught:
             self._caught_btn.setProperty("variant", "caughtActive")
             self._caught_btn.setIcon(make_svg_icon("check", "#22c55e", 16))
-            self._caught_btn.setText("Capturado ✓")
+            self._caught_btn.setText(tr("caught_btn_active"))
         else:
             self._caught_btn.setProperty("variant", "")
             self._caught_btn.setIcon(make_svg_icon("check", "#9ca3af", 16))
-            self._caught_btn.setText("Capturado (Living Dex)")
+            self._caught_btn.setText(tr("caught_btn"))
         self._caught_btn.style().unpolish(self._caught_btn)
         self._caught_btn.style().polish(self._caught_btn)
 
     def _on_shiny_toggled(self, checked: bool) -> None:
         self._shiny_mode = checked
-        self._shiny_btn.setText("Variocolor (Shiny)" if checked else "Normal / Shiny")
+        self._shiny_btn.setText(tr("shiny_active_btn") if checked else tr("shiny_normal_btn"))
         self._refresh_sprite()
         if self._current is not None:
             stages = self._ctrl.repo.get_evolution_chain(
@@ -1229,7 +1236,9 @@ class PokedexView(QWidget):
     def _on_scope_toggled(self, checked: bool) -> None:
         self._regional_only = checked
         game = self._ctrl.active_game
-        self._scope_btn.setText("Dex Regional" if checked else f"Nacional Gen {game.roman_generation}")
+        self._scope_btn.setText(
+            tr("scope_regional") if checked else tr("scope_national", roman=game.roman_generation)
+        )
         self.refresh_catalog()
 
     def _on_game_changed(self, game: GameContext) -> None:
@@ -1238,7 +1247,9 @@ class PokedexView(QWidget):
         self._filter_type2 = None
         self._filter_form = "default"
         self._scope_btn.setVisible(not game.is_global_catalog)
-        self._scope_btn.setText("Dex Regional" if self._regional_only else f"Nacional Gen {game.roman_generation}")
+        self._scope_btn.setText(
+            tr("scope_regional") if self._regional_only else tr("scope_national", roman=game.roman_generation)
+        )
         self._rebuild_quick_type_tabs()
         self.refresh_catalog()
 

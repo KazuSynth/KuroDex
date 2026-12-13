@@ -141,6 +141,11 @@ class PokedexRepository(
     private val typeEngines = LinkedHashMap<Int, TypeEngine>()
     private var hasMoveI18nCols: Boolean = false
     private var hasAbilityDescEnCol: Boolean = false
+    private var hasAbilityPtBrCols: Boolean = false
+    private var hasSpeciesI18nCols: Boolean = false
+    private var hasI18nLookupTable: Boolean = false
+    private val evoI18nCache = HashMap<String, Pair<String, String>>()
+    private val encI18nCache = HashMap<String, Pair<String, String>>()
 
     init {
         ensureSchemaMigrations()
@@ -162,6 +167,49 @@ class PokedexRepository(
             while (c.moveToNext()) if (idx >= 0) abCols.add(c.getString(idx))
         }
         hasAbilityDescEnCol = "description_en" in abCols
+        hasAbilityPtBrCols = setOf("name_pt_br", "description_pt_br").all { it in abCols }
+
+        val spCols = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info(pokemon_species)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (idx >= 0) spCols.add(c.getString(idx))
+        }
+        hasSpeciesI18nCols = setOf("genus_en", "genus_pt_br", "flavor_text_en", "flavor_text_pt_br").all { it in spCols }
+
+        hasI18nLookupTable = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'i18n_lookup'",
+            null,
+        ).use { it.moveToFirst() }
+    }
+
+    private fun resolveAbilityLocalized(
+        nameEs: String,
+        nameEn: String,
+        descEs: String,
+        descEn: String?,
+        namePt: String?,
+        descPt: String?,
+        lang: String,
+    ): Pair<String, String> = when (lang) {
+        "en" -> nameEn.ifBlank { nameEs } to (descEn?.takeIf { it.isNotBlank() } ?: descEs)
+        "pt_BR" -> (namePt?.takeIf { it.isNotBlank() } ?: nameEn.ifBlank { nameEs }) to
+            (descPt?.takeIf { it.isNotBlank() } ?: descEs)
+        else -> nameEs to descEs
+    }
+
+    private fun localizeEvoDetail(detailEs: String, lang: String): String {
+        if (detailEs.isBlank() || lang == "es") return detailEs
+        val pair = evoI18nCache[detailEs]
+        if (pair != null) return if (lang == "pt_BR") pair.first else pair.second
+        if (lang == "en" && detailEs.startsWith("Nv. ")) return "Lv. " + detailEs.removePrefix("Nv. ")
+        return detailEs
+    }
+
+    private fun localizeEncounterMethod(methodEn: String, lang: String): String {
+        if (methodEn.isBlank() || lang == "en") return methodEn
+        val pair = encI18nCache[methodEn]
+        if (pair != null) return if (lang == "es") pair.first else pair.second
+        return methodEn
     }
 
     private fun resolveMoveLocalized(
@@ -321,25 +369,45 @@ class PokedexRepository(
             }
         }
 
-        val abSql = if (hasAbilityDescEnCol) {
-            "SELECT id, identifier, name, name_en, description, description_en FROM abilities ORDER BY id"
-        } else {
-            "SELECT id, identifier, name, name_en, description FROM abilities ORDER BY id"
-        }
-        db.rawQuery(abSql, null).use { c ->
+        val abCols = buildList {
+            add("id"); add("identifier"); add("name"); add("name_en"); add("description")
+            if (hasAbilityDescEnCol) add("description_en")
+            if (hasAbilityPtBrCols) { add("name_pt_br"); add("description_pt_br") }
+        }.joinToString(", ")
+        db.rawQuery("SELECT $abCols FROM abilities ORDER BY id", null).use { c ->
             while (c.moveToNext()) {
                 val id = c.getInt(0)
                 val nameEs = c.getString(2)
                 val nameEn = c.getString(3)
                 val descEs = c.getString(4) ?: ""
-                val descEn = if (hasAbilityDescEnCol && !c.isNull(5)) c.getString(5) else null
+                var col = 5
+                val descEn = if (hasAbilityDescEnCol) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val namePt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val descPt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
+                val (abName, abDesc) = resolveAbilityLocalized(nameEs, nameEn, descEs, descEn, namePt, descPt, lang)
                 abilitiesCache[id] = AbilityInfo(
                     id = id,
                     identifier = c.getString(1),
-                    name = if (lang == "en" && nameEn.isNotBlank()) nameEn else nameEs,
+                    name = abName,
                     nameEn = nameEn,
-                    description = if (lang == "en" && !descEn.isNullOrBlank()) descEn else descEs,
+                    description = abDesc,
                 )
+            }
+        }
+
+        evoI18nCache.clear()
+        encI18nCache.clear()
+        if (hasI18nLookupTable) {
+            db.rawQuery("SELECT category, key_text, text_es, text_pt_br, text_en FROM i18n_lookup", null).use { c ->
+                while (c.moveToNext()) {
+                    val cat = c.getString(0)
+                    val key = c.getString(1)
+                    if (cat == "evo") {
+                        evoI18nCache[key] = c.getString(3) to c.getString(4)
+                    } else if (cat == "encounter_method") {
+                        encI18nCache[key] = c.getString(2) to c.getString(3)
+                    }
+                }
             }
         }
     }
@@ -590,7 +658,23 @@ class PokedexRepository(
         val lang = activeLang
         val nameEs = c.getString(3)
         val nameEn = c.getString(4)
+        val genusEs = c.getString(5) ?: ""
+        val flavorEs = c.getString(6) ?: ""
         val rawFormName = c.getString(7) ?: "Base"
+        val genus = if (hasSpeciesI18nCols && c.columnCount >= 48) {
+            when (lang) {
+                "en" -> c.getString(44)?.takeIf { it.isNotBlank() } ?: genusEs
+                "pt_BR" -> c.getString(45)?.takeIf { it.isNotBlank() } ?: genusEs
+                else -> genusEs
+            }
+        } else genusEs
+        val flavor = if (hasSpeciesI18nCols && c.columnCount >= 48) {
+            when (lang) {
+                "en" -> c.getString(46)?.takeIf { it.isNotBlank() } ?: flavorEs
+                "pt_BR" -> c.getString(47)?.takeIf { it.isNotBlank() } ?: flavorEs
+                else -> flavorEs
+            }
+        } else flavorEs
 
         return PokemonForm(
             formId = c.getInt(0),
@@ -598,8 +682,8 @@ class PokedexRepository(
             identifier = c.getString(2),
             name = if (lang == "en" && nameEn.isNotBlank()) nameEn else nameEs,
             nameEn = nameEn,
-            genus = c.getString(5) ?: "",
-            flavorText = c.getString(6) ?: "",
+            genus = genus,
+            flavorText = flavor,
             formName = KuroI18n.localizeFormName(rawFormName, lang),
             showdownName = c.getString(8),
             isDefault = c.getInt(9) != 0,
@@ -626,8 +710,8 @@ class PokedexRepository(
             genderRate = c.getInt(30),
             captureRate = c.getInt(31),
             baseHappiness = c.getInt(32),
-            growthRate = c.getString(33) ?: "",
-            eggGroups = c.getString(34) ?: "",
+            growthRate = KuroI18n.localizeGrowthRate(c.getString(33) ?: "", lang),
+            eggGroups = KuroI18n.localizeEggGroups(c.getString(34) ?: "", lang),
             caught = c.getInt(35) != 0,
             shinyCaught = c.getInt(36) != 0,
             nickname = c.getString(37) ?: "",
@@ -640,40 +724,41 @@ class PokedexRepository(
         )
     }
 
-    private val pokemonSelectColumns = """
-        pf.id AS form_id,
-        pf.species_id,
-        pf.identifier,
-        ps.name,
-        ps.name_en,
-        ps.genus,
-        ps.flavor_text,
-        pf.form_name,
-        pf.showdown_name,
-        pf.is_default,
-        pf.is_mega,
-        pf.is_regional,
-        ps.is_legendary,
-        ps.is_mythical,
-        ps.is_paradox,
-        pgd.type1_id,
-        pgd.type2_id,
-        pgd.hp, pgd.atk, pgd.def, pgd.spa, pgd.spd, pgd.spe,
-        pgd.ability1_id, pgd.ability2_id, pgd.hidden_ability_id,
-        pgd.sprite_path, pgd.shiny_path,
-        pf.height_dm, pf.weight_hg,
-        ps.gender_rate, ps.capture_rate, ps.base_happiness,
-        ps.growth_rate, ps.egg_groups,
-        COALESCE(ut.caught, 0) AS caught,
-        COALESCE(ut.shiny_caught, 0) AS shiny_caught,
-        COALESCE(ut.nickname, '') AS nickname,
-        COALESCE(ut.notes, '') AS notes,
-        COALESCE(ut.level, 50) AS caught_level,
-        ut.ability_id AS caught_ability_id,
-        ut.nature_id AS caught_nature_id,
-        COALESCE(ut.item, '') AS caught_item,
-        COALESCE(ut.move_ids_json, '[]') AS move_ids_json
-    """.trimIndent()
+    private val pokemonSelectColumns: String
+        get() = """
+            pf.id AS form_id,
+            pf.species_id,
+            pf.identifier,
+            ps.name,
+            ps.name_en,
+            ps.genus,
+            ps.flavor_text,
+            pf.form_name,
+            pf.showdown_name,
+            pf.is_default,
+            pf.is_mega,
+            pf.is_regional,
+            ps.is_legendary,
+            ps.is_mythical,
+            ps.is_paradox,
+            pgd.type1_id,
+            pgd.type2_id,
+            pgd.hp, pgd.atk, pgd.def, pgd.spa, pgd.spd, pgd.spe,
+            pgd.ability1_id, pgd.ability2_id, pgd.hidden_ability_id,
+            pgd.sprite_path, pgd.shiny_path,
+            pf.height_dm, pf.weight_hg,
+            ps.gender_rate, ps.capture_rate, ps.base_happiness,
+            ps.growth_rate, ps.egg_groups,
+            COALESCE(ut.caught, 0) AS caught,
+            COALESCE(ut.shiny_caught, 0) AS shiny_caught,
+            COALESCE(ut.nickname, '') AS nickname,
+            COALESCE(ut.notes, '') AS notes,
+            COALESCE(ut.level, 50) AS caught_level,
+            ut.ability_id AS caught_ability_id,
+            ut.nature_id AS caught_nature_id,
+            COALESCE(ut.item, '') AS caught_item,
+            COALESCE(ut.move_ids_json, '[]') AS move_ids_json${if (hasSpeciesI18nCols) ", ps.genus_en, ps.genus_pt_br, ps.flavor_text_en, ps.flavor_text_pt_br" else ""}
+        """.trimIndent()
 
     override fun listPokemon(
         gameId: Int,
@@ -1085,34 +1170,36 @@ class PokedexRepository(
         val ordered = mutableListOf<EvolutionStage>()
         val queue = ArrayDeque<RawEvolutionRow>(byParent[null].orEmpty())
         val visited = mutableSetOf<Int>()
+        val lang = activeLang
         while (queue.isNotEmpty()) {
             val cur = queue.removeFirst()
             if (!visited.add(cur.speciesId)) continue
             val regMatch = regionalBySpecies[cur.speciesId]
             val stage = if (regMatch != null && activeRegion != null) {
-                val rLabel = regionShort[activeRegion] ?: activeRegion!!.replaceFirstChar { it.uppercase() }
+                val rLabel = regionShort[activeRegion] ?: activeRegion.replaceFirstChar { it.uppercase() }
+                val rawDet = REGIONAL_EVO_DETAIL_OVERRIDES[activeRegion to cur.speciesId] ?: cur.evolutionDetail
                 EvolutionStage(
                     speciesId = cur.speciesId,
                     defaultFormId = regMatch.formId,
                     name = "${cur.name} ($rLabel)",
                     evolvesFromSpeciesId = cur.evolvesFromSpeciesId,
-                    evolutionDetail = REGIONAL_EVO_DETAIL_OVERRIDES[activeRegion!! to cur.speciesId]
-                        ?: cur.evolutionDetail,
+                    evolutionDetail = localizeEvoDetail(rawDet, lang),
                     spritePath = regMatch.spritePath.ifBlank { cur.spritePath },
                     shinyPath = regMatch.shinyPath.ifBlank { cur.shinyPath },
                     isAvailableInGen = cur.debutGen <= game.generationId,
                 )
             } else {
+                val rawDet = if (activeRegion == null) {
+                    BASE_EVO_DETAIL_OVERRIDES[cur.speciesId] ?: cur.evolutionDetail
+                } else {
+                    cur.evolutionDetail
+                }
                 EvolutionStage(
                     speciesId = cur.speciesId,
                     defaultFormId = cur.defaultFormId,
                     name = cur.name,
                     evolvesFromSpeciesId = cur.evolvesFromSpeciesId,
-                    evolutionDetail = if (activeRegion == null) {
-                        BASE_EVO_DETAIL_OVERRIDES[cur.speciesId] ?: cur.evolutionDetail
-                    } else {
-                        cur.evolutionDetail
-                    },
+                    evolutionDetail = localizeEvoDetail(rawDet, lang),
                     spritePath = cur.spritePath,
                     shinyPath = cur.shinyPath,
                     isAvailableInGen = cur.debutGen <= game.generationId,
@@ -1132,9 +1219,9 @@ class PokedexRepository(
                 EvolutionStage(
                     speciesId = sf.speciesId,
                     defaultFormId = sf.formId,
-                    name = sf.formName,
+                    name = KuroI18n.localizeFormName(sf.formName, lang),
                     evolvesFromSpeciesId = sf.speciesId,
-                    evolutionDetail = cond,
+                    evolutionDetail = localizeEvoDetail(cond, lang),
                     spritePath = sf.spritePath,
                     shinyPath = sf.shinyPath,
                     isAvailableInGen = true,
@@ -1324,12 +1411,13 @@ class PokedexRepository(
                 arrayOf(formId.toString(), gameId.toString()),
             )
         }
+        val lang = activeLang
         cursor.use { c ->
             while (c.moveToNext()) {
                 entries.add(
                     EncounterEntry(
                         locationName = c.getString(0),
-                        method = c.getString(1),
+                        method = localizeEncounterMethod(c.getString(1), lang),
                         minLevel = c.getInt(2),
                         maxLevel = c.getInt(3),
                         chance = c.getInt(4),
@@ -1410,7 +1498,11 @@ class PokedexRepository(
     override fun listAbilities(generationId: Int, search: String): List<AbilityInfo> {
         val abilities = mutableListOf<AbilityInfo>()
         val lang = activeLang
-        val abCols = if (hasAbilityDescEnCol) "id, identifier, name, name_en, description, description_en" else "id, identifier, name, name_en, description"
+        val abCols = buildList {
+            add("id"); add("identifier"); add("name"); add("name_en"); add("description")
+            if (hasAbilityDescEnCol) add("description_en")
+            if (hasAbilityPtBrCols) { add("name_pt_br"); add("description_pt_br") }
+        }.joinToString(", ")
         db.rawQuery(
             "SELECT $abCols FROM abilities WHERE debut_generation_id <= ? ORDER BY name",
             arrayOf(generationId.toString()),
@@ -1419,17 +1511,24 @@ class PokedexRepository(
                 val nameEs = c.getString(2)
                 val nameEn = c.getString(3)
                 val descEs = c.getString(4) ?: ""
-                val descEn = if (hasAbilityDescEnCol && !c.isNull(5)) c.getString(5) else null
+                var col = 5
+                val descEn = if (hasAbilityDescEnCol) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val namePt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val descPt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
+                val (abName, abDesc) = resolveAbilityLocalized(nameEs, nameEn, descEs, descEn, namePt, descPt, lang)
                 abilities.add(
                     AbilityInfo(
                         id = c.getInt(0),
                         identifier = c.getString(1),
-                        name = if (lang == "en" && nameEn.isNotBlank()) nameEn else nameEs,
+                        name = abName,
                         nameEn = nameEn,
-                        description = if (lang == "en" && !descEn.isNullOrBlank()) descEn else descEs,
+                        description = abDesc,
                     )
                 )
             }
+        }
+        if (lang != "es") {
+            abilities.sortBy { it.name }
         }
         val norm = normalizeSearch(search)
         if (norm.isEmpty()) return abilities

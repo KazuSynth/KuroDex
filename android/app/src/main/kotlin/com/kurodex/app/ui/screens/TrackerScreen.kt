@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kurodex.app.data.ALL_GAMES_ID
 import com.kurodex.app.data.normalizeSearch
+import com.kurodex.app.domain.i18n.KuroI18n
+import com.kurodex.app.domain.i18n.KuroUiStrings
 import com.kurodex.app.domain.model.MoveInfo
 import com.kurodex.app.domain.model.NatureInfo
 import com.kurodex.app.domain.model.PokemonForm
@@ -196,7 +198,7 @@ fun TrackerScreen(
             KuroSearchField(
                 value = state.trackerSearch,
                 onValueChange = viewModel::updateTrackerSearch,
-                placeholder = "Buscar en esta partida (#número, nombre, apodo)...",
+                placeholder = s.trackerSearchHint,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -234,7 +236,7 @@ fun TrackerScreen(
                 DsPokemonListRow(
                     pokemon = mon,
                     spriteLoader = viewModel.spriteLoader,
-                    subtitle = if (mon.caught) "Nv.${mon.caughtLevel} · ${mon.caughtMoveIds.size} movs" else "Sin capturar",
+                    subtitle = if (mon.caught) s.trackerCaughtSubFmt.format(mon.caughtLevel, mon.caughtMoveIds.size) else s.trackerUncaughtSub,
                     onClick = { viewModel.openTrackerEditor(mon) },
                     trailing = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -286,11 +288,11 @@ fun TrackerScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Mis Partidas / HackROMs", style = MaterialTheme.typography.titleLarge)
+                    Text(s.trackerProfilesTitle, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = {
                         showProfileSheet = false
                         showCreateProfileDialog = true
-                    }) { Text("+ Nueva", color = CrimsonAccent) }
+                    }) { Text(s.trackerNewBtn, color = CrimsonAccent) }
                 }
                 state.profiles.forEach { prof ->
                     val isSelected = prof.profileId == activeProfile?.profileId
@@ -341,13 +343,13 @@ fun TrackerScreen(
             containerColor = CarbonSurface,
             titleContentColor = TextPrimary,
             textContentColor = TextPrimary,
-            title = { Text("Nueva Partida / HackROM") },
+            title = { Text(s.trackerNewDialogTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        label = { Text("Nombre (ej. Radical Red Nuzlocke)") },
+                        label = { Text(s.trackerNewNameLabel) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = CarbonCard,
@@ -361,7 +363,7 @@ fun TrackerScreen(
                     OutlinedTextField(
                         value = newNotes,
                         onValueChange = { newNotes = it },
-                        label = { Text("Notas opcionales") },
+                        label = { Text(s.trackerNewNotesLabel) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = CarbonCard,
@@ -377,14 +379,14 @@ fun TrackerScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.createTrackerProfile(newName.ifBlank { "Nueva Partida" }, ALL_GAMES_ID, newNotes)
+                        viewModel.createTrackerProfile(newName.ifBlank { s.trackerNewDialogTitle }, ALL_GAMES_ID, newNotes)
                         showCreateProfileDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
-                ) { Text("Crear") }
+                ) { Text(s.btnCreate) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateProfileDialog = false }) { Text("Cancelar", color = TextSecondary) }
+                TextButton(onClick = { showCreateProfileDialog = false }) { Text(s.btnCancel, color = TextSecondary) }
             },
         )
     }
@@ -397,12 +399,12 @@ fun TrackerScreen(
             containerColor = CarbonSurface,
             titleContentColor = TextPrimary,
             textContentColor = TextPrimary,
-            title = { Text("Renombrar partida") },
+            title = { Text(s.trackerRenameTitle) },
             text = {
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
-                    label = { Text("Nombre de la partida") },
+                    label = { Text(s.trackerRenameLabel) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = CarbonCard,
@@ -421,10 +423,10 @@ fun TrackerScreen(
                         showRenameDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
-                ) { Text("Guardar") }
+                ) { Text(s.btnSave) }
             },
             dismissButton = {
-                TextButton(onClick = { showRenameDialog = false }) { Text("Cancelar", color = TextSecondary) }
+                TextButton(onClick = { showRenameDialog = false }) { Text(s.btnCancel, color = TextSecondary) }
             },
         )
     }
@@ -434,6 +436,7 @@ fun TrackerScreen(
     if (editingMon != null) {
         TrackerBuildEditorSheet(
             pokemon = editingMon,
+            strings = s,
             natures = state.natures,
             learnsetMoves = state.editingTrackerLearnset,
             onSave = { caught, shiny, level, abId, natId, item, moveIds, nick, notes ->
@@ -460,6 +463,7 @@ fun TrackerScreen(
 @Composable
 private fun TrackerBuildEditorSheet(
     pokemon: PokemonForm,
+    strings: KuroUiStrings,
     natures: List<NatureInfo>,
     learnsetMoves: List<MoveInfo>,
     onSave: (Boolean, Boolean, Int, Int?, Int?, String, List<Int>, String, String) -> Unit,
@@ -512,14 +516,14 @@ private fun TrackerBuildEditorSheet(
                     ) {
                         Icon(Icons.Rounded.Groups, null, tint = CrimsonAccent, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
-                        Text("Al equipo", color = CrimsonAccent)
+                        Text(strings.trackerToTeam, color = CrimsonAccent)
                     }
                 }
             }
             item {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Capturado", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.trackerCaughtSwitch, style = MaterialTheme.typography.labelLarge)
                         Switch(
                             checked = caught,
                             onCheckedChange = {
@@ -530,7 +534,7 @@ private fun TrackerBuildEditorSheet(
                         )
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Shiny", style = MaterialTheme.typography.labelLarge)
+                        Text(strings.shinyLabel, style = MaterialTheme.typography.labelLarge)
                         Switch(
                             checked = shiny,
                             onCheckedChange = {
@@ -544,7 +548,7 @@ private fun TrackerBuildEditorSheet(
             }
             item {
                 Column {
-                    Text("Nivel: $level", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
+                    Text("${strings.trackerLevelPrefix}: $level", style = MaterialTheme.typography.labelLarge, color = TextPrimary)
                     Slider(
                         value = level.toFloat(),
                         onValueChange = { level = it.toInt().coerceIn(1, 100) },
@@ -557,7 +561,7 @@ private fun TrackerBuildEditorSheet(
                 OutlinedTextField(
                     value = nickname,
                     onValueChange = { nickname = it },
-                    label = { Text("Apodo personal") },
+                    label = { Text(strings.trackerNickLabel) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -575,7 +579,7 @@ private fun TrackerBuildEditorSheet(
                 OutlinedTextField(
                     value = item,
                     onValueChange = { item = it },
-                    label = { Text("Objeto equipado") },
+                    label = { Text(strings.trackerItemLabel) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -591,7 +595,7 @@ private fun TrackerBuildEditorSheet(
             }
             if (pokemon.allAbilities.isNotEmpty()) {
                 item {
-                    Text("Habilidad", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    Text(strings.teamAbilityLabel, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         pokemon.allAbilities.forEach { (ab, hidden) ->
@@ -605,25 +609,25 @@ private fun TrackerBuildEditorSheet(
                 }
             }
             item {
-                Text("Naturaleza", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.teamNatureLabel, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     natures.forEach { nat ->
                         KuroFilterChip(
                             selected = natureId == nat.id,
-                            label = "${nat.name} (${nat.summaryEs})",
+                            label = "${nat.name} (${KuroI18n.localizeNatureSummary(nat.increasedStat, nat.decreasedStat, strings.langCode)})",
                             onClick = { natureId = if (natureId == nat.id) null else nat.id },
                         )
                     }
                 }
             }
             item {
-                Text("Movimientos (${selectedMoveIds.size}/4)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text("${strings.movesTitle} (${selectedMoveIds.size}/4)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 if (selectedMoveIds.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         selectedMoveIds.forEach { mid ->
-                            val label = movesById[mid]?.name ?: "Mov #$mid"
+                            val label = movesById[mid]?.name ?: "#$mid"
                             KuroFilterChip(selected = true, label = "$label ✕") {
                                 selectedMoveIds.remove(mid)
                             }
@@ -634,7 +638,7 @@ private fun TrackerBuildEditorSheet(
                 KuroSearchField(
                     value = moveQuery,
                     onValueChange = { moveQuery = it },
-                    placeholder = "Buscar ataque para asignar...",
+                    placeholder = strings.teamSearchMoveHint,
                 )
             }
             items(filteredMoves, key = { it.id }) { mv ->
@@ -665,7 +669,7 @@ private fun TrackerBuildEditorSheet(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notas (ruta, EVs, IVs, estrategia)") },
+                    label = { Text(strings.trackerNotesLabel) },
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedContainerColor = CarbonCard,
@@ -688,7 +692,7 @@ private fun TrackerBuildEditorSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Guardar ficha capturada")
+                    Text(strings.trackerSaveSheetBtn)
                 }
             }
         }

@@ -18,6 +18,7 @@ from ui_desktop.qt_compat import (
     QVBoxLayout,
 )
 
+from core.i18n import tr
 from core.models import PokemonForm
 from ui_desktop.app_state import SpriteManager
 
@@ -335,10 +336,10 @@ class DsPokemonPickerDialog(QDialog):
         *,
         sprites: SpriteManager | None = None,
         generation_id: int = 9,
-        title: str = "Seleccionar Pokémon",
+        title: str | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle(title)
+        self.setWindowTitle(title or tr("picker_title"))
         self.resize(540, 580)
         self._items = items
         self._sprites = sprites
@@ -348,18 +349,18 @@ class DsPokemonPickerDialog(QDialog):
         lay.setSpacing(10)
 
         self._search = QLineEdit()
-        self._search.setPlaceholderText("Buscar por #número, nombre, forma o tipo...")
+        self._search.setPlaceholderText(tr("picker_search_ph"))
         self._search.setClearButtonEnabled(True)
         self._search.textChanged.connect(lambda _t: self._filter())
         lay.addWidget(self._search)
 
         opt_row = QHBoxLayout()
         opt_row.setSpacing(12)
-        self._only_caught = QCheckBox("Solo mis capturados (con mi build)")
+        self._only_caught = QCheckBox(tr("picker_only_caught"))
         self._only_caught.toggled.connect(lambda _c: self._filter())
         opt_row.addWidget(self._only_caught)
 
-        self._include_forms = QCheckBox("Incluir formas (Regionales / Megas / Gigamax)")
+        self._include_forms = QCheckBox(tr("picker_include_forms"))
         self._include_forms.setChecked(True)
         self._include_forms.toggled.connect(lambda _c: self._filter())
         opt_row.addWidget(self._include_forms)

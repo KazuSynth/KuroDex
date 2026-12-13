@@ -125,12 +125,12 @@ fun CompareScreen(
                 item {
                     SectionPanel(s.statsComparisonTitle) {
                         val rows = listOf(
-                            Triple("PS", left.hp, right.hp),
-                            Triple("Ataque", left.atk, right.atk),
-                            Triple("Defensa", left.defense, right.defense),
-                            Triple("At. Esp", left.spa, right.spa),
-                            Triple("Def. Esp", left.spd, right.spd),
-                            Triple("Veloc.", left.spe, right.spe),
+                            Triple(s.statHp, left.hp, right.hp),
+                            Triple(s.statAtk, left.atk, right.atk),
+                            Triple(s.statDef, left.defense, right.defense),
+                            Triple(s.statSpa, left.spa, right.spa),
+                            Triple(s.statSpd, left.spd, right.spd),
+                            Triple(s.statSpe, left.spe, right.spe),
                             Triple("Total", left.bst, right.bst),
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -305,6 +305,7 @@ fun CompareScreen(
             spriteLoader = viewModel.spriteLoader,
             title = if (targetSide) "Pokémon A" else "Pokémon B",
             selectedFormId = if (targetSide) left?.formId else right?.formId,
+            searchHint = s.pickerSearchHint,
             onlyCaughtLabel = s.onlyCaughtChip,
             includeFormsLabel = s.includeFormsChip,
             onSelect = { viewModel.setComparePokemon(targetSide, it) },

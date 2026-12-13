@@ -19,7 +19,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
-from core.i18n import tr
+from core.i18n import localize_stat_name_full, tr
 from core.models import AbilityInfo, GameContext, MoveInfo
 from ui_desktop.app_state import AppController
 
@@ -238,14 +238,18 @@ class EncyclopediaView(QWidget):
         mv: MoveInfo | None = self._moves_table.item(rows[0].row(), 0).data(Qt.UserRole)
         if mv is None:
             return
-        self._move_desc_lbl.setText(f"{mv.name} ({mv.name_en}): {mv.description or 'Sin descripción.'}")
+        self._move_desc_lbl.setText(f"{mv.name} ({mv.name_en}): {mv.description or tr('no_description_short')}")
         learners = self._ctrl.repo.get_pokemon_learning_move(mv.id, self._ctrl.active_game.id)
         if learners:
             preview = ", ".join(m.display_name for m in learners[:18])
-            extra = f" (+{len(learners) - 18} más)" if len(learners) > 18 else ""
-            self._move_learners_lbl.setText(f"Aprendido en {self._ctrl.active_game.short_name} por: {preview}{extra}")
+            extra = tr("more_suffix", n=len(learners) - 18) if len(learners) > 18 else ""
+            self._move_learners_lbl.setText(
+                tr("learned_by", short_name=self._ctrl.active_game.short_name, preview=preview, extra=extra)
+            )
         else:
-            self._move_learners_lbl.setText(f"Ninguna especie registrada aprende este movimiento en {self._ctrl.active_game.short_name}.")
+            self._move_learners_lbl.setText(
+                tr("no_learners", short_name=self._ctrl.active_game.short_name)
+            )
 
     def _refresh_abilities(self) -> None:
         game = self._ctrl.active_game
@@ -269,29 +273,28 @@ class EncyclopediaView(QWidget):
             return
         holders = self._ctrl.repo.get_pokemon_with_ability(ab.id, self._ctrl.active_game.id)
         if not self._ctrl.active_game.has_abilities:
-            self._ab_holders_lbl.setText(f"Las habilidades no estaban activas en {self._ctrl.active_game.short_name}.")
+            self._ab_holders_lbl.setText(
+                tr("abilities_inactive_in", short_name=self._ctrl.active_game.short_name)
+            )
         elif holders:
             preview = ", ".join(m.display_name for m in holders[:20])
-            extra = f" (+{len(holders) - 20} más)" if len(holders) > 20 else ""
-            self._ab_holders_lbl.setText(f"Especies con {ab.name}: {preview}{extra}")
+            extra = tr("more_suffix", n=len(holders) - 20) if len(holders) > 20 else ""
+            self._ab_holders_lbl.setText(
+                tr("species_with_ability", name=ab.name, preview=preview, extra=extra)
+            )
         else:
-            self._ab_holders_lbl.setText(f"Ninguna especie registrada tiene {ab.name} en {self._ctrl.active_game.short_name}.")
+            self._ab_holders_lbl.setText(
+                tr("no_ability_holders", name=ab.name, short_name=self._ctrl.active_game.short_name)
+            )
 
     def _refresh_natures(self) -> None:
-        stat_names = {
-            "atk": "Ataque",
-            "def": "Defensa",
-            "spa": "Ataque Especial",
-            "spd": "Defensa Especial",
-            "spe": "Velocidad",
-        }
         natures = self._ctrl.repo.list_natures()
         self._natures_table.setRowCount(len(natures))
         for r, nat in enumerate(natures):
             self._natures_table.setItem(r, 0, QTableWidgetItem(nat.name))
             self._natures_table.setItem(r, 1, QTableWidgetItem(nat.name_en))
-            inc_it = QTableWidgetItem(stat_names.get(nat.increased_stat or "", "— (Neutra)"))
-            dec_it = QTableWidgetItem(stat_names.get(nat.decreased_stat or "", "— (Neutra)"))
+            inc_it = QTableWidgetItem(localize_stat_name_full(nat.increased_stat or ""))
+            dec_it = QTableWidgetItem(localize_stat_name_full(nat.decreased_stat or ""))
             if not nat.is_neutral:
                 inc_it.setForeground(QColor("#4ade80"))
                 dec_it.setForeground(QColor("#f87171"))

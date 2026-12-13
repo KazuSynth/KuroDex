@@ -11,6 +11,7 @@ Queries only species legal in the active game and scores candidates by:
 
 from __future__ import annotations
 
+from core.i18n import tr
 from core.models import AbilityInfo, PokemonForm, Recommendation, TeamMember, TypeInfo
 from core.repository import PokedexRepository
 from core.team_analyzer import TeamAnalyzer
@@ -143,10 +144,10 @@ class TeamRecommender:
                     resists_fixed.append(wt_info.name)
 
             if immunities_fixed:
-                ab_suffix = f" (con {suggested_ab.name})" if suggested_ab else ""
-                reasons.append(f"Aporta inmunidad a {', '.join(immunities_fixed[:3])}{ab_suffix}")
+                ab_suffix = tr("rec_with_ab", ab=suggested_ab.name) if suggested_ab else ""
+                reasons.append(tr("rec_immunity", types=", ".join(immunities_fixed[:3]), ab=ab_suffix))
             if resists_fixed:
-                reasons.append(f"Resiste debilidades clave: {', '.join(resists_fixed[:3])}")
+                reasons.append(tr("rec_resist", types=", ".join(resists_fixed[:3])))
 
             # 2. Penalties for aggravating shared weaknesses
             worsened = []
@@ -172,30 +173,28 @@ class TeamRecommender:
             if cand_se_ids:
                 new_off_cov = [types_by_id[tid] for tid in sorted(cand_se_ids) if tid in types_by_id]
                 score += min(len(new_off_cov), 5) * 4.5
-                reasons.append(
-                    f"Cobertura supereficaz nueva: {', '.join(t.name for t in new_off_cov[:3])}"
-                )
+                reasons.append(tr("rec_new_cov", types=", ".join(t.name for t in new_off_cov[:3])))
 
             # 5. Physical / Special balance
             is_phys = cand.atk > cand.spa + 10
             is_spec = cand.spa > cand.atk + 10
             if needs_physical and is_phys:
                 score += 7.0
-                reasons.append("Equilibra el equipo con daño Físico")
+                reasons.append(tr("rec_bal_phys"))
             elif needs_special and is_spec:
                 score += 7.0
-                reasons.append("Equilibra el equipo con daño Especial")
+                reasons.append(tr("rec_bal_spec"))
 
             # 6. Speed tier utility
             if needs_speed and cand.spe >= 100:
                 score += 6.0
-                reasons.append(f"Aporta velocidad alta (Vel base {cand.spe})")
+                reasons.append(tr("rec_high_speed", spe=cand.spe))
 
             # 7. Base stat total quality tie-breaker (bounded so synergy always wins over raw BST)
             score += min(cand.bst, 600) / 55.0
 
             if not reasons:
-                reasons.append(f"Sólido balance general (Total {cand.bst})")
+                reasons.append(tr("rec_solid_bst", bst=cand.bst))
 
             scored.append(
                 Recommendation(

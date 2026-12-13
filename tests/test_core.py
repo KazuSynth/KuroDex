@@ -468,6 +468,14 @@ def test_i18n_auto_detection_pt_br_en_and_localized_repository(repo: PokedexRepo
         assert pt_moves["swords-dance"].category_es == "Status"
         pt_learn = {e.move.identifier: e for e in repo.get_learnset(6, 20)}
         assert pt_learn["flamethrower"].move.name == "Lança-Chamas"
+        pt_abs = {a.identifier: a for a in repo.list_abilities(9)}
+        assert pt_abs["levitate"].name == "Levitação"
+        assert pt_abs["overgrow"].name == "Supercrescimento"
+        pt_bulba = repo.get_pokemon_form(1, ALL_GAMES_ID)
+        assert pt_bulba is not None and pt_bulba.genus == "Pokémon Semente"
+        assert "Monstro" in pt_bulba.egg_groups
+        pt_vulpix_evo = repo.get_evolution_chain(37, ALL_GAMES_ID, form_id=10103)
+        assert pt_vulpix_evo[1].evolution_detail == "Pedra do Gelo"
 
         # English
         set_language_preference("en")
@@ -484,6 +492,11 @@ def test_i18n_auto_detection_pt_br_en_and_localized_repository(repo: PokedexRepo
         assert en_moves["swords-dance"].category_es == "Status"
         en_learn = {e.move.identifier: e for e in repo.get_learnset(6, 20)}
         assert en_learn["flamethrower"].move.name == "Flamethrower"
+        en_bulba = repo.get_pokemon_form(1, ALL_GAMES_ID)
+        assert en_bulba is not None and en_bulba.genus == "Seed Pokémon"
+        assert "Monster" in en_bulba.egg_groups
+        en_vulpix_evo = repo.get_evolution_chain(37, ALL_GAMES_ID, form_id=10103)
+        assert en_vulpix_evo[1].evolution_detail == "Ice Stone"
         vulpix_alola = repo.get_pokemon_form(10103, ALL_GAMES_ID)
         assert vulpix_alola is not None and vulpix_alola.form_name == "Alolan Form"
     finally:

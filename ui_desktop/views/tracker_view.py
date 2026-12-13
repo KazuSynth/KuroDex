@@ -24,6 +24,7 @@ from ui_desktop.qt_compat import (
 )
 
 from core import ALL_GAMES_ID
+from core.i18n import tr
 from core.models import MoveInfo, PokemonForm, TrackerProfile
 from ui_desktop.app_state import AppController
 from ui_desktop.widgets.controls import NoWheelComboBox, NoWheelSpinBox, SearchableComboBox
@@ -40,7 +41,15 @@ class _TrackerTableModel(QAbstractTableModel):
 
     check_toggled = Signal(int, int, bool)  # form_id, column(2=caught, 3=shiny), checked
 
-    HEADERS = ["Especie", "Tipos", "Capt.", "Shiny", "Nv.", "Naturaleza", "Build / Apodo"]
+    HEADER_KEYS = [
+        "tracker_col_species",
+        "tracker_col_types",
+        "tracker_col_caught",
+        "tracker_col_shiny",
+        "tracker_col_lvl",
+        "tracker_col_nature",
+        "tracker_col_build",
+    ]
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -68,17 +77,17 @@ class _TrackerTableModel(QAbstractTableModel):
         if row is None:
             return
         self._items[row] = updated
-        self.dataChanged.emit(self.index(row, 0), self.index(row, len(self.HEADERS) - 1))
+        self.dataChanged.emit(self.index(row, 0), self.index(row, len(self.HEADER_KEYS) - 1))
 
     def rowCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
         return 0 if parent.isValid() else len(self._items)
 
     def columnCount(self, parent: QModelIndex = QModelIndex()) -> int:  # noqa: N802
-        return 0 if parent.isValid() else len(self.HEADERS)
+        return 0 if parent.isValid() else len(self.HEADER_KEYS)
 
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.DisplayRole):  # noqa: N802
         if orientation == Qt.Horizontal and role == Qt.DisplayRole:
-            return self.HEADERS[section]
+            return tr(self.HEADER_KEYS[section])
         return None
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlag:
@@ -120,7 +129,7 @@ class _TrackerTableModel(QAbstractTableModel):
             if col == 1:
                 return " / ".join(t.name for t in mon.types)
             if col == 2:
-                return "Sí" if mon.caught else "No"
+                return tr("tracker_yes") if mon.caught else tr("tracker_no")
             if col == 3:
                 return "★" if mon.shiny_caught else "—"
             if col == 4:
@@ -178,7 +187,7 @@ class TrackerView(QWidget):
         self._prof_grid.setHorizontalSpacing(8)
         self._prof_grid.setVerticalSpacing(6)
 
-        self._prof_lbl = QLabel("Partida / Progreso:")
+        self._prof_lbl = QLabel(tr("tracker_profile_lbl"))
         self._prof_lbl.setProperty("role", "sectionTitle")
 
         self._profile_combo = NoWheelComboBox()
@@ -186,23 +195,23 @@ class TrackerView(QWidget):
         self._profile_combo.currentIndexChanged.connect(self._on_profile_selected)
 
         self._profile_name_edit = QLineEdit()
-        self._profile_name_edit.setPlaceholderText("Nombre personalizado (ej. Radical Red, Nuzlocke #2...)")
+        self._profile_name_edit.setPlaceholderText(tr("tracker_name_ph"))
         self._profile_name_edit.setMinimumWidth(150)
 
-        self._base_game_combo = SearchableComboBox("Generación base...")
+        self._base_game_combo = SearchableComboBox(tr("tracker_base_gen_ph"))
         self._base_game_combo.setMinimumWidth(170)
-        self._base_game_combo.setToolTip("Generación base para esta partida (puedes usar Global para HackROMs)")
+        self._base_game_combo.setToolTip(tr("tracker_base_gen_tip"))
 
-        self._rename_btn = QPushButton("Guardar partida")
+        self._rename_btn = QPushButton(tr("tracker_save_prof"))
         self._rename_btn.setCursor(Qt.PointingHandCursor)
         self._rename_btn.clicked.connect(self._on_save_profile_meta)
 
-        self._new_prof_btn = QPushButton("+ Nueva partida")
+        self._new_prof_btn = QPushButton(tr("tracker_new_prof"))
         self._new_prof_btn.setProperty("variant", "primary")
         self._new_prof_btn.setCursor(Qt.PointingHandCursor)
         self._new_prof_btn.clicked.connect(self._on_create_profile)
 
-        self._del_prof_btn = QPushButton("Eliminar")
+        self._del_prof_btn = QPushButton(tr("btn_delete"))
         self._del_prof_btn.setCursor(Qt.PointingHandCursor)
         self._del_prof_btn.clicked.connect(self._on_delete_profile)
 
@@ -213,22 +222,24 @@ class TrackerView(QWidget):
         cards_row = QHBoxLayout()
         cards_row.setSpacing(10)
         self._stat_labels: dict[str, QLabel] = {}
-        for key, label, color in (
-            ("caught", "Capturados", "#22c55e"),
-            ("missing", "Faltantes", "#f87171"),
-            ("shiny", "Variocolor (Shiny)", "#facc15"),
-            ("pct", "Completado", "#f3f4f6"),
+        self._stat_title_labels: dict[str, QLabel] = {}
+        for key, tr_key, color in (
+            ("caught", "tracker_stat_caught", "#22c55e"),
+            ("missing", "tracker_stat_missing", "#f87171"),
+            ("shiny", "tracker_stat_shiny", "#facc15"),
+            ("pct", "tracker_stat_pct", "#f3f4f6"),
         ):
             card = QFrame()
             card.setProperty("surface", "card")
             cl = QVBoxLayout(card)
             cl.setContentsMargins(12, 6, 12, 6)
-            tl = QLabel(label)
+            tl = QLabel(tr(tr_key))
             tl.setProperty("role", "muted")
             vl = QLabel("0")
             vl.setStyleSheet(f"font-size: 18px; font-weight: 700; color: {color};")
             cl.addWidget(tl)
             cl.addWidget(vl)
+            self._stat_title_labels[key] = tl
             self._stat_labels[key] = vl
             cards_row.addWidget(card, stretch=1)
         hl.addLayout(cards_row)
@@ -253,20 +264,20 @@ class TrackerView(QWidget):
         filter_row = QHBoxLayout()
         filter_row.setSpacing(8)
         self._search = QLineEdit()
-        self._search.setPlaceholderText("Filtrar por #número, especie, tipo o apodo...")
+        self._search.setPlaceholderText(tr("tracker_search_ph"))
         self._search.setClearButtonEnabled(True)
         self._search.textChanged.connect(lambda _t: self._search_timer.start())
         filter_row.addWidget(self._search, stretch=2)
 
         self._status_combo = NoWheelComboBox()
-        self._status_combo.addItem("Estado: Todos", "all")
-        self._status_combo.addItem("Capturados", "caught")
-        self._status_combo.addItem("Faltantes", "missing")
-        self._status_combo.addItem("Variocolor (Shiny)", "shiny")
+        self._status_combo.addItem(tr("tracker_status_all"), "all")
+        self._status_combo.addItem(tr("tracker_stat_caught"), "caught")
+        self._status_combo.addItem(tr("tracker_stat_missing"), "missing")
+        self._status_combo.addItem(tr("tracker_stat_shiny"), "shiny")
         self._status_combo.currentIndexChanged.connect(self.refresh)
         filter_row.addWidget(self._status_combo, stretch=1)
 
-        self._open_editor_btn = QPushButton("Editar ficha →")
+        self._open_editor_btn = QPushButton(tr("tracker_edit_btn"))
         self._open_editor_btn.setProperty("variant", "primary")
         self._open_editor_btn.setCursor(Qt.PointingHandCursor)
         self._open_editor_btn.clicked.connect(self.show_editor_in_compact)
@@ -318,16 +329,15 @@ class TrackerView(QWidget):
         ep_outer.setContentsMargins(14, 12, 14, 12)
         ep_outer.setSpacing(10)
 
-        self._back_to_list_btn = QPushButton("← Volver a la lista")
+        self._back_to_list_btn = QPushButton(tr("tracker_back_list"))
         self._back_to_list_btn.setCursor(Qt.PointingHandCursor)
-        self._back_to_list_btn.setToolTip("Regresar a la tabla de capturados (Esc)")
         self._back_to_list_btn.clicked.connect(self.show_table_in_compact)
         self._back_to_list_btn.hide()
         ep_outer.addWidget(self._back_to_list_btn, alignment=Qt.AlignLeft)
 
-        ep_title = QLabel("Configuración de Pokémon Capturado")
-        ep_title.setProperty("role", "sectionTitle")
-        ep_outer.addWidget(ep_title)
+        self._ep_title = QLabel(tr("tracker_editor_title"))
+        self._ep_title.setProperty("role", "sectionTitle")
+        ep_outer.addWidget(self._ep_title)
 
         ep_scroll = QScrollArea()
         ep_scroll.setWidgetResizable(True)
@@ -346,7 +356,7 @@ class TrackerView(QWidget):
 
         sel_meta = QVBoxLayout()
         sel_meta.setSpacing(4)
-        self._ed_name = QLabel("Selecciona una especie")
+        self._ed_name = QLabel(tr("tracker_select_prompt"))
         self._ed_name.setProperty("role", "detailName")
         self._ed_name.setWordWrap(True)
         self._ed_types = QHBoxLayout()
@@ -357,8 +367,8 @@ class TrackerView(QWidget):
         el.addLayout(sel_row)
 
         chk_row = QHBoxLayout()
-        self._ed_caught = QCheckBox("Capturado")
-        self._ed_shiny = QCheckBox("Variocolor (Shiny)")
+        self._ed_caught = QCheckBox(tr("tracker_chk_caught"))
+        self._ed_shiny = QCheckBox(tr("tracker_stat_shiny"))
         self._ed_shiny.toggled.connect(self._on_ed_shiny_toggled)
         chk_row.addWidget(self._ed_caught)
         chk_row.addWidget(self._ed_shiny)
@@ -368,58 +378,64 @@ class TrackerView(QWidget):
         form = QFormLayout()
         form.setSpacing(8)
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        self._form_labels: dict[str, QLabel] = {}
+
+        def _add_form_row(key: str, text: str, widget: QWidget) -> None:
+            lbl = QLabel(text)
+            self._form_labels[key] = lbl
+            form.addRow(lbl, widget)
 
         self._ed_nick = QLineEdit()
-        self._ed_nick.setPlaceholderText("Apodo personal...")
-        form.addRow("Apodo:", self._ed_nick)
+        self._ed_nick.setPlaceholderText(tr("nickname_placeholder"))
+        _add_form_row("nick", tr("tracker_form_nick"), self._ed_nick)
 
         self._ed_level = NoWheelSpinBox()
         self._ed_level.setRange(1, 100)
         self._ed_level.setValue(50)
-        form.addRow("Nivel:", self._ed_level)
+        _add_form_row("level", tr("tracker_form_level"), self._ed_level)
 
         self._ed_ability = NoWheelComboBox()
-        form.addRow("Habilidad:", self._ed_ability)
+        _add_form_row("ability", tr("tracker_form_ability"), self._ed_ability)
 
-        self._ed_nature = SearchableComboBox("Buscar naturaleza...")
-        form.addRow("Naturaleza:", self._ed_nature)
+        self._ed_nature = SearchableComboBox(tr("tracker_search_nat"))
+        _add_form_row("nature", tr("tracker_form_nature"), self._ed_nature)
 
         self._ed_item = QLineEdit()
-        self._ed_item.setPlaceholderText("Objeto equipado (ej. Restos, Vidaesfera)")
-        form.addRow("Objeto:", self._ed_item)
+        self._ed_item.setPlaceholderText(tr("tracker_item_ph"))
+        _add_form_row("item", tr("tracker_form_item"), self._ed_item)
 
         self._ed_moves: list[SearchableComboBox] = []
         for idx in range(4):
-            cb = SearchableComboBox(f"Buscar movimiento {idx + 1}...")
+            cb = SearchableComboBox(tr("tracker_search_move", n=idx + 1))
             self._ed_moves.append(cb)
-            form.addRow(f"Mov. {idx + 1}:", cb)
+            _add_form_row(f"move_{idx}", tr("tracker_form_move", n=idx + 1), cb)
 
         self._ed_notes = QLineEdit()
-        self._ed_notes.setPlaceholderText("Ruta de captura, IVs/EVs, notas...")
-        form.addRow("Notas:", self._ed_notes)
+        self._ed_notes.setPlaceholderText(tr("tracker_notes_ph"))
+        _add_form_row("notes", tr("tracker_form_notes"), self._ed_notes)
 
         el.addLayout(form)
         el.addStretch()
         ep_scroll.setWidget(ep_body)
         ep_outer.addWidget(ep_scroll, stretch=1)
 
-        save_btn = QPushButton("Guardar configuración")
-        save_btn.setProperty("variant", "primary")
-        save_btn.setCursor(Qt.PointingHandCursor)
-        save_btn.clicked.connect(self._save_editor)
-        ep_outer.addWidget(save_btn)
+        self._save_ed_btn = QPushButton(tr("tracker_save_cfg"))
+        self._save_ed_btn.setProperty("variant", "primary")
+        self._save_ed_btn.setCursor(Qt.PointingHandCursor)
+        self._save_ed_btn.clicked.connect(self._save_editor)
+        ep_outer.addWidget(self._save_ed_btn)
 
         send_row = QHBoxLayout()
         send_row.setSpacing(8)
-        to_team_btn = QPushButton("+ Enviar al Equipo")
-        to_team_btn.setCursor(Qt.PointingHandCursor)
-        to_team_btn.clicked.connect(self._send_to_team)
-        send_row.addWidget(to_team_btn, stretch=1)
+        self._to_team_btn = QPushButton(tr("tracker_send_team"))
+        self._to_team_btn.setCursor(Qt.PointingHandCursor)
+        self._to_team_btn.clicked.connect(self._send_to_team)
+        send_row.addWidget(self._to_team_btn, stretch=1)
 
-        to_cmp_btn = QPushButton("Comparar")
-        to_cmp_btn.setCursor(Qt.PointingHandCursor)
-        to_cmp_btn.clicked.connect(self._send_to_compare)
-        send_row.addWidget(to_cmp_btn, stretch=1)
+        self._to_cmp_btn = QPushButton(tr("tracker_compare_btn"))
+        self._to_cmp_btn.setCursor(Qt.PointingHandCursor)
+        self._to_cmp_btn.clicked.connect(self._send_to_compare)
+        send_row.addWidget(self._to_cmp_btn, stretch=1)
         ep_outer.addLayout(send_row)
 
         self._main_row.addWidget(self._editor_panel, stretch=0)
@@ -428,7 +444,7 @@ class TrackerView(QWidget):
         # Debounced search timer
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
-        self._search_timer.setInterval(120)
+        self._search_timer.setInterval(180)
         self._search_timer.timeout.connect(self.refresh)
 
         self._populate_base_games()
@@ -437,6 +453,50 @@ class TrackerView(QWidget):
         self._ctrl.profile_changed.connect(self._on_profile_changed)
         self._ctrl.tracker_updated.connect(self._on_tracker_updated_external)
         self._ctrl.sprites.sprite_loaded.connect(self._on_sprite_loaded)
+        self._ctrl.language_changed.connect(self.retranslate_ui)
+
+    def retranslate_ui(self, _lang: str = "") -> None:
+        self._prof_lbl.setText(tr("tracker_profile_lbl"))
+        self._profile_name_edit.setPlaceholderText(tr("tracker_name_ph"))
+        self._base_game_combo.setToolTip(tr("tracker_base_gen_tip"))
+        self._rename_btn.setText(tr("tracker_save_prof"))
+        self._new_prof_btn.setText(tr("tracker_new_prof"))
+        self._del_prof_btn.setText(tr("btn_delete"))
+        for key, tr_key in (
+            ("caught", "tracker_stat_caught"),
+            ("missing", "tracker_stat_missing"),
+            ("shiny", "tracker_stat_shiny"),
+            ("pct", "tracker_stat_pct"),
+        ):
+            self._stat_title_labels[key].setText(tr(tr_key))
+        self._search.setPlaceholderText(tr("tracker_search_ph"))
+        self._status_combo.setItemText(0, tr("tracker_status_all"))
+        self._status_combo.setItemText(1, tr("tracker_stat_caught"))
+        self._status_combo.setItemText(2, tr("tracker_stat_missing"))
+        self._status_combo.setItemText(3, tr("tracker_stat_shiny"))
+        self._open_editor_btn.setText(tr("tracker_edit_btn"))
+        self._back_to_list_btn.setText(tr("tracker_back_list"))
+        self._ep_title.setText(tr("tracker_editor_title"))
+        self._ed_caught.setText(tr("tracker_chk_caught"))
+        self._ed_shiny.setText(tr("tracker_stat_shiny"))
+        self._ed_nick.setPlaceholderText(tr("nickname_placeholder"))
+        self._ed_item.setPlaceholderText(tr("tracker_item_ph"))
+        self._ed_notes.setPlaceholderText(tr("tracker_notes_ph"))
+        self._form_labels["nick"].setText(tr("tracker_form_nick"))
+        self._form_labels["level"].setText(tr("tracker_form_level"))
+        self._form_labels["ability"].setText(tr("tracker_form_ability"))
+        self._form_labels["nature"].setText(tr("tracker_form_nature"))
+        self._form_labels["item"].setText(tr("tracker_form_item"))
+        for idx in range(4):
+            self._form_labels[f"move_{idx}"].setText(tr("tracker_form_move", n=idx + 1))
+        self._form_labels["notes"].setText(tr("tracker_form_notes"))
+        self._save_ed_btn.setText(tr("tracker_save_cfg"))
+        self._to_team_btn.setText(tr("tracker_send_team"))
+        self._to_cmp_btn.setText(tr("tracker_compare_btn"))
+        self._populate_base_games()
+        self._sync_profile_controls()
+        if self._loaded_once:
+            self.refresh()
 
     def _layout_profile_bar(self, compact: bool) -> None:
         while self._prof_grid.count():
@@ -689,19 +749,20 @@ class TrackerView(QWidget):
         if game.has_abilities and mon.all_abilities:
             self._ed_ability.setEnabled(True)
             sel_idx = 0
+            hidden_suffix = f" ({tr('ability_hidden')})"
             for idx, (ab, is_hidden) in enumerate(mon.all_abilities):
-                self._ed_ability.addItem(f"{ab.name}{' (Oculta)' if is_hidden else ''}", ab.id)
+                self._ed_ability.addItem(f"{ab.name}{hidden_suffix if is_hidden else ''}", ab.id)
                 if mon.caught_ability_id == ab.id:
                     sel_idx = idx
             self._ed_ability.setCurrentIndex(sel_idx)
         else:
             self._ed_ability.setEnabled(False)
-            self._ed_ability.addItem("Sin habilidades en esta generación", None)
+            self._ed_ability.addItem(tr("tracker_no_ab_gen"), None)
 
         # Natures
         self._ed_nature.blockSignals(True)
         self._ed_nature.clear()
-        self._ed_nature.addItem("Sin definir", None)
+        self._ed_nature.addItem(tr("tracker_undef"), None)
         sel_nat = 0
         for idx, nat in enumerate(self._ctrl.repo.list_natures(), start=1):
             self._ed_nature.addItem(f"{nat.name} ({nat.summary_es})", nat.id)
@@ -725,7 +786,7 @@ class TrackerView(QWidget):
         for slot_i, cb in enumerate(self._ed_moves):
             cb.blockSignals(True)
             cb.clear()
-            cb.addItem(f"Movimiento {slot_i + 1}...", None)
+            cb.addItem(tr("tracker_move_opt", n=slot_i + 1), None)
             saved_mid = mon.caught_move_ids[slot_i] if slot_i < len(mon.caught_move_ids) else None
             sel_m = 0
             for m_idx, mv in enumerate(unique_moves, start=1):

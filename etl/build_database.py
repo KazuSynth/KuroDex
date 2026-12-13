@@ -12,6 +12,7 @@ Reconstructs exact historical snapshots for Generations I–IX:
 from __future__ import annotations
 
 import csv
+import gzip
 import json
 import re
 import sqlite3
@@ -1173,6 +1174,9 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
         ],
     )
 
+    # Apply tracked PT-BR & EN localization pack (moves, abilities, species, i18n_lookup)
+    i18n_stats = apply_i18n_pack(conn)
+
     # Restore preserved user tables (profiles, caught builds, saved teams)
     for tbl, (cols, rows_old) in preserved_user_data.items():
         placeholders = ", ".join(["?"] * len(cols))
@@ -1193,8 +1197,119 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
         f"Built {db_path} in {elapsed:.2f}s | "
         f"{len(species_rows)} species, {len(form_rows)} forms, "
         f"{len(gen_data_rows)} gen snapshots, {len(move_rows)} moves, "
-        f"{len(seen_learnsets)} learnset entries, {len(enc_agg)} encounters."
+        f"{len(seen_learnsets)} learnset entries, {len(enc_agg)} encounters | "
+        f"i18n pack: {i18n_stats['moves']} moves, {i18n_stats['abilities']} abilities, "
+        f"{i18n_stats['species']} species, {i18n_stats['lookup']} lookup rows."
     )
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
+def apply_i18n_pack(conn: sqlite3.Connection, pack_path: Path | None = None) -> dict[str, int]:
+    """Apply the tracked ES/PT-BR/EN localization pack onto a freshly built SQLite DB."""
+    if pack_path is None:
+        pack_path = Path(__file__).resolve().parent / "i18n_pack.json.gz"
+    if not pack_path.exists():
+        return {"moves": 0, "abilities": 0, "species": 0, "lookup": 0}
+
+    for tbl, col in (
+        ("moves", "name_pt_br"),
+        ("moves", "description_en"),
+        ("moves", "description_pt_br"),
+        ("abilities", "name_pt_br"),
+        ("abilities", "description_en"),
+        ("abilities", "description_pt_br"),
+        ("pokemon_species", "genus_en"),
+        ("pokemon_species", "genus_pt_br"),
+        ("pokemon_species", "flavor_text_en"),
+        ("pokemon_species", "flavor_text_pt_br"),
+        ("pokemon_species", "evolution_detail_en"),
+        ("pokemon_species", "evolution_detail_pt_br"),
+    ):
+        _ensure_column(conn, tbl, col, "TEXT NOT NULL DEFAULT ''")
+
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS i18n_lookup (
+            category TEXT NOT NULL,
+            key_text TEXT NOT NULL,
+            text_es TEXT NOT NULL,
+            text_pt_br TEXT NOT NULL,
+            text_en TEXT NOT NULL,
+            PRIMARY KEY (category, key_text)
+        )
+        """
+    )
+
+    with gzip.open(pack_path, "rt", encoding="utf-8") as handle:
+        pack = json.load(handle)
+
+    move_updates = [
+        (vals[0], vals[1], vals[2], int(mid))
+        for mid, vals in pack.get("moves", {}).items()
+    ]
+    if move_updates:
+        conn.executemany(
+            """
+            UPDATE moves
+            SET name_pt_br = ?, description_en = ?, description_pt_br = ?
+            WHERE id = ?
+            """,
+            move_updates,
+        )
+
+    ability_updates = [
+        (vals[0], vals[1], vals[2], int(aid))
+        for aid, vals in pack.get("abilities", {}).items()
+    ]
+    if ability_updates:
+        conn.executemany(
+            """
+            UPDATE abilities
+            SET name_pt_br = ?, description_en = ?, description_pt_br = ?
+            WHERE id = ?
+            """,
+            ability_updates,
+        )
+
+    species_updates = [
+        (vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], int(sid))
+        for sid, vals in pack.get("species", {}).items()
+    ]
+    if species_updates:
+        conn.executemany(
+            """
+            UPDATE pokemon_species
+            SET genus_en = ?, genus_pt_br = ?, flavor_text_en = ?,
+                flavor_text_pt_br = ?, evolution_detail_en = ?, evolution_detail_pt_br = ?
+            WHERE id = ?
+            """,
+            species_updates,
+        )
+
+    lookup_rows = [
+        (row[0], row[1], row[2], row[3], row[4])
+        for row in pack.get("lookup", [])
+    ]
+    if lookup_rows:
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO i18n_lookup (category, key_text, text_es, text_pt_br, text_en)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            lookup_rows,
+        )
+
+    return {
+        "moves": len(move_updates),
+        "abilities": len(ability_updates),
+        "species": len(species_updates),
+        "lookup": len(lookup_rows),
+    }
 
 
 def main() -> None:

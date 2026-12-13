@@ -14,6 +14,7 @@ from ui_desktop.qt_compat import (
     QWidget,
 )
 
+from core.i18n import tr
 from core.models import EvolutionStage
 from ui_desktop.app_state import SpriteManager
 from ui_desktop.widgets.controls import HorizontalScrollArea
@@ -98,7 +99,7 @@ class _EvoNodeCard(QFrame):
             cond_lbl.setStyleSheet("font-size: 9px; color: #9ca3af;")
             lay.addWidget(cond_lbl)
 
-        tip = f"{stage.name}\nMétodo: {stage.evolution_detail}" if stage.evolution_detail else stage.name
+        tip = f"{stage.name}\n{tr('evo_method_tip', detail=stage.evolution_detail)}" if stage.evolution_detail else stage.name
         self.setToolTip(tip)
 
     def mouseReleaseEvent(self, event) -> None:  # noqa: N802
@@ -308,7 +309,7 @@ class EvolutionStrip(QWidget):
                     widget.deleteLater()
 
         if not stages:
-            lbl = QLabel("Sin cadena evolutiva registrada")
+            lbl = QLabel(tr("evo_none"))
             lbl.setProperty("role", "muted")
             self._root_lay.addWidget(lbl)
             self._scroll.setFixedHeight(52)
@@ -371,11 +372,11 @@ class EvolutionStrip(QWidget):
             kids = children_map.get(active_stage.default_form_id, [])
             summary_parts: list[str] = []
             if parent and active_stage.evolution_detail:
-                summary_parts.append(f"Evoluciona de {parent.name}: {active_stage.evolution_detail}")
+                summary_parts.append(tr("evo_from", parent=parent.name, detail=active_stage.evolution_detail))
             if len(kids) == 1 and kids[0].evolution_detail:
-                summary_parts.append(f"Evoluciona a {kids[0].name}: {kids[0].evolution_detail}")
+                summary_parts.append(tr("evo_to", child=kids[0].name, detail=kids[0].evolution_detail))
             elif len(kids) > 1:
-                summary_parts.append(f"Tiene {len(kids)} evoluciones posibles (método visible en cada tarjeta)")
+                summary_parts.append(tr("evo_multi", count=len(kids)))
             if summary_parts:
                 self._summary_lbl.setText("  •  ".join(summary_parts))
                 self._summary_lbl.show()

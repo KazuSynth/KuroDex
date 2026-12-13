@@ -404,6 +404,10 @@ fun PokedexScreen(
             generations = state.generations,
             selectedId = state.activeGame.id,
             title = s.historicalContextTitle,
+            searchHint = s.genSearchHint,
+            globalSub = s.genGlobalSub,
+            upToPrefix = s.genUpToPrefix,
+            activeLabel = s.activeTag,
             onSelect = viewModel::selectGameContext,
             onDismiss = { showGenSheet = false },
         )
@@ -960,12 +964,12 @@ private fun PokemonDetailScreen(
                     },
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        StatBarRow("PS", mon.hp)
-                        StatBarRow("Ataque", mon.atk)
-                        StatBarRow("Defensa", mon.defense)
-                        StatBarRow("At. Esp", mon.spa)
-                        StatBarRow("Def. Esp", mon.spd)
-                        StatBarRow("Veloc.", mon.spe)
+                        StatBarRow(strings.statHp, mon.hp)
+                        StatBarRow(strings.statAtk, mon.atk)
+                        StatBarRow(strings.statDef, mon.defense)
+                        StatBarRow(strings.statSpa, mon.spa)
+                        StatBarRow(strings.statSpd, mon.spd)
+                        StatBarRow(strings.statSpe, mon.spe)
                     }
                 }
             }
@@ -1033,6 +1037,7 @@ private fun PokemonDetailScreen(
                             shiny = detail.shiny,
                             spriteLoader = spriteLoader,
                             onStageClick = onSelectEvolutionStage,
+                            branchedFmt = strings.evoBranchedFmt,
                         )
                     }
                 }
@@ -1132,7 +1137,11 @@ private fun PokemonDetailScreen(
         GenerationPickerSheet(
             generations = detail.availableGenerations,
             selectedId = detail.effectiveGame.id,
-            title = "Generación para ${mon.name}",
+            title = "${strings.genForPokemonPrefix} ${mon.name}",
+            searchHint = strings.genSearchHint,
+            globalSub = strings.genGlobalSub,
+            upToPrefix = strings.genUpToPrefix,
+            activeLabel = strings.activeTag,
             onSelect = onSelectGeneration,
             onDismiss = { showPerMonGenSheet = false },
         )

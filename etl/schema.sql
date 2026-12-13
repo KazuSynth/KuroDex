@@ -42,7 +42,10 @@ CREATE TABLE IF NOT EXISTS abilities (
     identifier TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     name_en TEXT NOT NULL,
+    name_pt_br TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
+    description_en TEXT NOT NULL DEFAULT '',
+    description_pt_br TEXT NOT NULL DEFAULT '',
     debut_generation_id INTEGER NOT NULL
 );
 
@@ -60,11 +63,17 @@ CREATE TABLE IF NOT EXISTS pokemon_species (
     name TEXT NOT NULL,
     name_en TEXT NOT NULL,
     genus TEXT NOT NULL DEFAULT '',
+    genus_en TEXT NOT NULL DEFAULT '',
+    genus_pt_br TEXT NOT NULL DEFAULT '',
     flavor_text TEXT NOT NULL DEFAULT '',
+    flavor_text_en TEXT NOT NULL DEFAULT '',
+    flavor_text_pt_br TEXT NOT NULL DEFAULT '',
     debut_generation_id INTEGER NOT NULL,
     evolution_chain_id INTEGER,
     evolves_from_species_id INTEGER,
     evolution_detail TEXT NOT NULL DEFAULT '',
+    evolution_detail_en TEXT NOT NULL DEFAULT '',
+    evolution_detail_pt_br TEXT NOT NULL DEFAULT '',
     is_legendary INTEGER NOT NULL DEFAULT 0,
     is_mythical INTEGER NOT NULL DEFAULT 0,
     is_paradox INTEGER NOT NULL DEFAULT 0,
@@ -114,8 +123,20 @@ CREATE TABLE IF NOT EXISTS moves (
     identifier TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     name_en TEXT NOT NULL,
+    name_pt_br TEXT NOT NULL DEFAULT '',
     description TEXT NOT NULL DEFAULT '',
+    description_en TEXT NOT NULL DEFAULT '',
+    description_pt_br TEXT NOT NULL DEFAULT '',
     debut_generation_id INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS i18n_lookup (
+    category TEXT NOT NULL,
+    key_text TEXT NOT NULL,
+    text_es TEXT NOT NULL,
+    text_pt_br TEXT NOT NULL,
+    text_en TEXT NOT NULL,
+    PRIMARY KEY (category, key_text)
 );
 
 CREATE TABLE IF NOT EXISTS move_gen_data (

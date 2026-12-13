@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import sqlite3
 import sys
 import threading
 from pathlib import Path
@@ -61,8 +62,78 @@ def get_user_data_dir() -> Path:
     return base / "KuroDex"
 
 
+def _has_full_i18n_schema(db_path: Path) -> bool:
+    """Return True if the SQLite database includes full ES/PT-BR/EN localization tables & columns."""
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+        has_lookup = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='i18n_lookup'"
+        ).fetchone()
+        if not has_lookup:
+            return False
+        move_cols = {r[1] for r in conn.execute("PRAGMA table_info(moves)").fetchall()}
+        ability_cols = {r[1] for r in conn.execute("PRAGMA table_info(abilities)").fetchall()}
+        species_cols = {r[1] for r in conn.execute("PRAGMA table_info(pokemon_species)").fetchall()}
+        return (
+            "name_pt_br" in move_cols
+            and "description_pt_br" in move_cols
+            and "name_pt_br" in ability_cols
+            and "genus_pt_br" in species_cols
+        )
+    except sqlite3.Error:
+        return False
+    finally:
+        if conn is not None:
+            conn.close()
+
+
+def _migrate_user_tables(old_db: Path, new_db: Path) -> None:
+    """Copy user-owned tables from an older user DB into a freshly upgraded copy."""
+    old_conn: sqlite3.Connection | None = None
+    new_conn: sqlite3.Connection | None = None
+    try:
+        old_conn = sqlite3.connect(str(old_db))
+        new_conn = sqlite3.connect(str(new_db))
+        new_conn.execute("PRAGMA foreign_keys = OFF")
+        for tbl in ("tracker_profiles", "profile_tracker", "user_tracker", "user_teams"):
+            old_exists = old_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tbl,)
+            ).fetchone()
+            new_exists = new_conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (tbl,)
+            ).fetchone()
+            if not (old_exists and new_exists):
+                continue
+            old_cols = [r[1] for r in old_conn.execute(f"PRAGMA table_info({tbl})").fetchall()]
+            new_cols = {r[1] for r in new_conn.execute(f"PRAGMA table_info({tbl})").fetchall()}
+            shared = [c for c in old_cols if c in new_cols]
+            if not shared:
+                continue
+            rows = old_conn.execute(f"SELECT {', '.join(shared)} FROM {tbl}").fetchall()
+            if not rows:
+                continue
+            placeholders = ", ".join(["?"] * len(shared))
+            new_conn.execute(f"DELETE FROM {tbl}")
+            new_conn.executemany(
+                f"INSERT OR REPLACE INTO {tbl} ({', '.join(shared)}) VALUES ({placeholders})",
+                rows,
+            )
+        new_conn.commit()
+        new_conn.execute("PRAGMA foreign_keys = ON")
+    finally:
+        if new_conn is not None:
+            new_conn.close()
+        if old_conn is not None:
+            old_conn.close()
+
+
 def ensure_writable_database(db_file: Path) -> Path:
-    """Copy a read-only bundled pokedex.db (e.g. AppImage SquashFS) to writable user storage on first run."""
+    """Copy a read-only bundled pokedex.db (e.g. AppImage SquashFS) to writable user storage.
+
+    If an older user copy already exists without the latest localization schema,
+    atomically upgrades it while preserving all user profiles, captures, and teams.
+    """
     if not db_file.exists():
         return db_file
     in_appimage = bool(os.environ.get("APPIMAGE") or os.environ.get("APPDIR"))
@@ -73,13 +144,29 @@ def ensure_writable_database(db_file: Path) -> Path:
     user_dir = get_user_data_dir()
     user_dir.mkdir(parents=True, exist_ok=True)
     user_db = user_dir / "pokedex.db"
-    if not user_db.exists() or user_db.stat().st_size == 0:
+    needs_copy = not user_db.exists() or user_db.stat().st_size == 0
+    needs_upgrade = (
+        not needs_copy
+        and not _has_full_i18n_schema(user_db)
+        and _has_full_i18n_schema(db_file)
+    )
+    if needs_copy or needs_upgrade:
         tmp_db = user_dir / "pokedex.db.tmp"
+        if tmp_db.exists():
+            tmp_db.unlink()
         shutil.copy2(db_file, tmp_db)
         try:
             os.chmod(tmp_db, 0o644)
         except OSError:
             pass
+        if needs_upgrade:
+            try:
+                _migrate_user_tables(user_db, tmp_db)
+            except sqlite3.Error:
+                tmp_db.unlink(missing_ok=True)
+                return user_db
+        for suffix in ("-wal", "-shm"):
+            Path(f"{user_db}{suffix}").unlink(missing_ok=True)
         tmp_db.replace(user_db)
     return user_db
 

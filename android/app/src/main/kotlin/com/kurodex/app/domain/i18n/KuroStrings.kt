@@ -108,6 +108,70 @@ data class KuroUiStrings(
     val catStatus: String,
     val powShort: String,
     val accShort: String,
+    // Stats
+    val statHp: String,
+    val statAtk: String,
+    val statDef: String,
+    val statSpa: String,
+    val statSpd: String,
+    val statSpe: String,
+    // Common buttons / sheets
+    val btnSave: String,
+    val btnLoad: String,
+    val btnSuggest: String,
+    val btnCancel: String,
+    val btnCreate: String,
+    val btnClose: String,
+    val btnCopy: String,
+    val btnImport: String,
+    val btnChangePokemon: String,
+    val genSearchHint: String,
+    val genGlobalSub: String,
+    val genUpToPrefix: String,
+    val pickerSearchHint: String,
+    val evoBranchedFmt: String,
+    val genForPokemonPrefix: String,
+    // Team Builder
+    val teamNameLabel: String,
+    val teamSlotPrefix: String,
+    val teamDiagTitle: String,
+    val teamOffenseBalanceFmt: String,
+    val teamOffenseCovTitle: String,
+    val teamFullCov: String,
+    val teamUncoveredLabel: String,
+    val teamCoveredLabel: String,
+    val teamSpeedTiersTitle: String,
+    val teamSpeedShort: String,
+    val teamSmartSuggestions: String,
+    val teamSavedTeamsTitle: String,
+    val teamNewEmpty: String,
+    val teamNoSaved: String,
+    val teamMembersSuffix: String,
+    val teamShowdownTitle: String,
+    val teamShowdownHint: String,
+    val teamAbilityLabel: String,
+    val teamNatureLabel: String,
+    val teamItemLabel: String,
+    val teamSearchMoveHint: String,
+    val teamApplySlot: String,
+    // Tracker
+    val trackerSearchHint: String,
+    val trackerUncaughtSub: String,
+    val trackerCaughtSubFmt: String,
+    val trackerProfilesTitle: String,
+    val trackerNewBtn: String,
+    val trackerNewDialogTitle: String,
+    val trackerNewNameLabel: String,
+    val trackerNewNotesLabel: String,
+    val trackerRenameTitle: String,
+    val trackerRenameLabel: String,
+    val trackerToTeam: String,
+    val trackerCaughtSwitch: String,
+    val trackerLevelPrefix: String,
+    val trackerNickLabel: String,
+    val trackerItemLabel: String,
+    val trackerNotesLabel: String,
+    val trackerSaveSheetBtn: String,
 )
 
 object KuroI18n {
@@ -252,6 +316,75 @@ object KuroI18n {
             return if (langCode == "en") "Lv. $level" else "Nv. $level"
         }
         return localizeLearnMethod(method, langCode)
+    }
+
+    fun localizeGrowthRate(rate: String, langCode: String): String {
+        val key = rate.trim().lowercase()
+        return when (langCode) {
+            "pt_BR" -> when (key) {
+                "slow" -> "Lento"
+                "medium" -> "Médio"
+                "fast" -> "Rápido"
+                "medium slow", "medium-slow" -> "Médio-Lento"
+                "erratic", "slow then very fast" -> "Errático"
+                "fluctuating", "fast then very slow" -> "Flutuante"
+                else -> rate
+            }
+            "en" -> when (key) {
+                "slow" -> "Slow"
+                "medium" -> "Medium"
+                "fast" -> "Fast"
+                "medium slow", "medium-slow" -> "Medium Slow"
+                "erratic", "slow then very fast" -> "Erratic"
+                "fluctuating", "fast then very slow" -> "Fluctuating"
+                else -> rate
+            }
+            else -> when (key) {
+                "slow" -> "Lento"
+                "medium" -> "Medio"
+                "fast" -> "Rápido"
+                "medium slow", "medium-slow" -> "Parabólico"
+                "erratic", "slow then very fast" -> "Errático"
+                "fluctuating", "fast then very slow" -> "Fluctuante"
+                else -> rate
+            }
+        }
+    }
+
+    fun localizeEggGroups(eggGroupsEs: String, langCode: String): String {
+        if (eggGroupsEs.isBlank() || langCode == "es") return eggGroupsEs
+        val map = when (langCode) {
+            "pt_BR" -> mapOf(
+                "Monstruo" to "Monstro", "Agua 1" to "Água 1", "Agua 2" to "Água 2", "Agua 3" to "Água 3",
+                "Bicho" to "Inseto", "Volador" to "Voador", "Campo" to "Campo", "Hada" to "Fada",
+                "Planta" to "Planta", "Humanoide" to "Humanoide", "Mineral" to "Mineral", "Amorfo" to "Amorfo",
+                "Ditto" to "Ditto", "Dragón" to "Dragão", "Desconocido" to "Desconhecido", "Sin huevos" to "Sem Ovos",
+            )
+            "en" -> mapOf(
+                "Monstruo" to "Monster", "Agua 1" to "Water 1", "Agua 2" to "Water 2", "Agua 3" to "Water 3",
+                "Bicho" to "Bug", "Volador" to "Flying", "Campo" to "Field", "Hada" to "Fairy",
+                "Planta" to "Grass", "Humanoide" to "Human-Like", "Mineral" to "Mineral", "Amorfo" to "Amorphous",
+                "Ditto" to "Ditto", "Dragón" to "Dragon", "Desconocido" to "Undiscovered", "Sin huevos" to "No Eggs",
+            )
+            else -> emptyMap()
+        }
+        return eggGroupsEs.split(",").joinToString(", ") { part ->
+            val p = part.trim()
+            map[p] ?: p
+        }
+    }
+
+    fun localizeNatureSummary(increased: String?, decreased: String?, langCode: String): String {
+        if (increased == null) return if (langCode == "en") "Neutral" else "Neutra"
+        fun lbl(s: String?): String = when (langCode) {
+            "en" -> when (s) {
+                "atk" -> "Atk"; "def" -> "Def"; "spa" -> "Sp. Atk"; "spd" -> "Sp. Def"; "spe" -> "Spe"; else -> ""
+            }
+            else -> when (s) {
+                "atk" -> "Atq"; "def" -> "Def"; "spa" -> "Atq. Esp"; "spd" -> "Def. Esp"; "spe" -> "Vel"; else -> ""
+            }
+        }
+        return "+${lbl(increased)} / −${lbl(decreased)}"
     }
 
     fun localizeFormName(formNameEs: String, langCode: String): String {
@@ -428,6 +561,66 @@ object KuroI18n {
         catStatus = "Estado",
         powShort = "Pot",
         accShort = "Prec",
+        statHp = "PS",
+        statAtk = "Ataque",
+        statDef = "Defensa",
+        statSpa = "At. Esp",
+        statSpd = "Def. Esp",
+        statSpe = "Veloc.",
+        btnSave = "Guardar",
+        btnLoad = "Cargar",
+        btnSuggest = "Sugerir",
+        btnCancel = "Cancelar",
+        btnCreate = "Crear",
+        btnClose = "Cerrar",
+        btnCopy = "Copiar",
+        btnImport = "Importar",
+        btnChangePokemon = "Cambiar Pokémon",
+        genSearchHint = "Buscar generación o región (ej. Teselia, Gen V)...",
+        genGlobalSub = "1,296 formas · Regionales, Megas y Gigamax",
+        genUpToPrefix = "Hasta",
+        pickerSearchHint = "Buscar por nombre, #número, forma o tipo...",
+        evoBranchedFmt = "Evoluciona en (%d formas)",
+        genForPokemonPrefix = "Generación para",
+        teamNameLabel = "Nombre del equipo",
+        teamSlotPrefix = "Ranura",
+        teamDiagTitle = "Diagnóstico Estratégico",
+        teamOffenseBalanceFmt = "Balance Ofensivo: %d Físico · %d Especial · %d Mixto",
+        teamOffenseCovTitle = "Cobertura Ofensiva",
+        teamFullCov = "¡Cobertura supereficaz perfecta contra todos los tipos activos!",
+        teamUncoveredLabel = "Tipos sin cobertura supereficaz:",
+        teamCoveredLabel = "Tipos cubiertos:",
+        teamSpeedTiersTitle = "Escala de Velocidad (Speed Tiers)",
+        teamSpeedShort = "Vel",
+        teamSmartSuggestions = "Sugerencias Inteligentes",
+        teamSavedTeamsTitle = "Equipos Guardados",
+        teamNewEmpty = "Nuevo vacío",
+        teamNoSaved = "Todavía no has guardado ningún equipo en este contexto.",
+        teamMembersSuffix = "integrantes",
+        teamShowdownTitle = "Importar / Exportar Showdown",
+        teamShowdownHint = "Copia este texto o pega un equipo de Pokémon Showdown:",
+        teamAbilityLabel = "Habilidad",
+        teamNatureLabel = "Naturaleza",
+        teamItemLabel = "Objeto equipado (ej. Restos, Vidasfera)",
+        teamSearchMoveHint = "Buscar ataque para agregar...",
+        teamApplySlot = "Aplicar cambios a la ranura",
+        trackerSearchHint = "Buscar en esta partida (#número, nombre, apodo)...",
+        trackerUncaughtSub = "Sin capturar",
+        trackerCaughtSubFmt = "Nv.%d · %d movs",
+        trackerProfilesTitle = "Mis Partidas / HackROMs",
+        trackerNewBtn = "+ Nueva",
+        trackerNewDialogTitle = "Nueva Partida / HackROM",
+        trackerNewNameLabel = "Nombre (ej. Radical Red Nuzlocke)",
+        trackerNewNotesLabel = "Notas opcionales",
+        trackerRenameTitle = "Renombrar partida",
+        trackerRenameLabel = "Nombre de la partida",
+        trackerToTeam = "Al equipo",
+        trackerCaughtSwitch = "Capturado",
+        trackerLevelPrefix = "Nivel",
+        trackerNickLabel = "Apodo personal",
+        trackerItemLabel = "Objeto equipado",
+        trackerNotesLabel = "Notas (ruta, EVs, IVs, estrategia)",
+        trackerSaveSheetBtn = "Guardar ficha capturada",
     )
 
     private val PT_BR_STRINGS = KuroUiStrings(
@@ -527,6 +720,66 @@ object KuroI18n {
         catStatus = "Status",
         powShort = "Pod",
         accShort = "Prec",
+        statHp = "PS",
+        statAtk = "Ataque",
+        statDef = "Defesa",
+        statSpa = "At. Esp",
+        statSpd = "Def. Esp",
+        statSpe = "Veloc.",
+        btnSave = "Salvar",
+        btnLoad = "Carregar",
+        btnSuggest = "Sugerir",
+        btnCancel = "Cancelar",
+        btnCreate = "Criar",
+        btnClose = "Fechar",
+        btnCopy = "Copiar",
+        btnImport = "Importar",
+        btnChangePokemon = "Trocar Pokémon",
+        genSearchHint = "Buscar geração ou região (ex. Unova, Ger V)...",
+        genGlobalSub = "1.296 formas · Regionais, Megas e Gigantamax",
+        genUpToPrefix = "Até",
+        pickerSearchHint = "Buscar por nome, #número, forma ou tipo...",
+        evoBranchedFmt = "Evolui para (%d formas)",
+        genForPokemonPrefix = "Geração para",
+        teamNameLabel = "Nome da equipe",
+        teamSlotPrefix = "Espaço",
+        teamDiagTitle = "Diagnóstico Estratégico",
+        teamOffenseBalanceFmt = "Equilíbrio Ofensivo: %d Físico · %d Especial · %d Misto",
+        teamOffenseCovTitle = "Cobertura Ofensiva",
+        teamFullCov = "Cobertura supereficaz perfeita contra todos os tipos ativos!",
+        teamUncoveredLabel = "Tipos sem cobertura supereficaz:",
+        teamCoveredLabel = "Tipos cobertos:",
+        teamSpeedTiersTitle = "Escala de Velocidade (Speed Tiers)",
+        teamSpeedShort = "Vel",
+        teamSmartSuggestions = "Sugestões Inteligentes",
+        teamSavedTeamsTitle = "Equipes Salvas",
+        teamNewEmpty = "Nova vazia",
+        teamNoSaved = "Você ainda não salvou nenhuma equipe neste contexto.",
+        teamMembersSuffix = "integrantes",
+        teamShowdownTitle = "Importar / Exportar Showdown",
+        teamShowdownHint = "Copie este texto ou cole uma equipe do Pokémon Showdown:",
+        teamAbilityLabel = "Habilidade",
+        teamNatureLabel = "Natureza",
+        teamItemLabel = "Item equipado (ex. Sobras, Orbe da Vida)",
+        teamSearchMoveHint = "Buscar golpe para adicionar...",
+        teamApplySlot = "Aplicar alterações ao espaço",
+        trackerSearchHint = "Buscar neste save (#número, nome, apelido)...",
+        trackerUncaughtSub = "Não capturado",
+        trackerCaughtSubFmt = "Nv.%d · %d golpes",
+        trackerProfilesTitle = "Meus Saves / HackROMs",
+        trackerNewBtn = "+ Novo",
+        trackerNewDialogTitle = "Novo Save / HackROM",
+        trackerNewNameLabel = "Nome (ex. Radical Red Nuzlocke)",
+        trackerNewNotesLabel = "Notas opcionais",
+        trackerRenameTitle = "Renomear save",
+        trackerRenameLabel = "Nome do save",
+        trackerToTeam = "À equipe",
+        trackerCaughtSwitch = "Capturado",
+        trackerLevelPrefix = "Nível",
+        trackerNickLabel = "Apelido pessoal",
+        trackerItemLabel = "Item equipado",
+        trackerNotesLabel = "Notas (rota, EVs, IVs, estratégia)",
+        trackerSaveSheetBtn = "Salvar ficha capturada",
     )
 
     private val EN_STRINGS = KuroUiStrings(
@@ -626,5 +879,65 @@ object KuroI18n {
         catStatus = "Status",
         powShort = "Pow",
         accShort = "Acc",
+        statHp = "HP",
+        statAtk = "Attack",
+        statDef = "Defense",
+        statSpa = "Sp. Atk",
+        statSpd = "Sp. Def",
+        statSpe = "Speed",
+        btnSave = "Save",
+        btnLoad = "Load",
+        btnSuggest = "Suggest",
+        btnCancel = "Cancel",
+        btnCreate = "Create",
+        btnClose = "Close",
+        btnCopy = "Copy",
+        btnImport = "Import",
+        btnChangePokemon = "Change Pokémon",
+        genSearchHint = "Search generation or region (e.g. Unova, Gen V)...",
+        genGlobalSub = "1,296 forms · Regional, Mega & Gigantamax",
+        genUpToPrefix = "Up to",
+        pickerSearchHint = "Search by name, #number, form, or type...",
+        evoBranchedFmt = "Evolves into (%d forms)",
+        genForPokemonPrefix = "Generation for",
+        teamNameLabel = "Team name",
+        teamSlotPrefix = "Slot",
+        teamDiagTitle = "Strategic Diagnostics",
+        teamOffenseBalanceFmt = "Offensive Balance: %d Physical · %d Special · %d Mixed",
+        teamOffenseCovTitle = "Offensive Coverage",
+        teamFullCov = "Perfect super-effective coverage across all active types!",
+        teamUncoveredLabel = "Types without super-effective coverage:",
+        teamCoveredLabel = "Covered types:",
+        teamSpeedTiersTitle = "Speed Tiers",
+        teamSpeedShort = "Spe",
+        teamSmartSuggestions = "Smart Suggestions",
+        teamSavedTeamsTitle = "Saved Teams",
+        teamNewEmpty = "New empty",
+        teamNoSaved = "No teams saved in this context yet.",
+        teamMembersSuffix = "members",
+        teamShowdownTitle = "Import / Export Showdown",
+        teamShowdownHint = "Copy this text or paste a Pokémon Showdown team:",
+        teamAbilityLabel = "Ability",
+        teamNatureLabel = "Nature",
+        teamItemLabel = "Held item (e.g. Leftovers, Life Orb)",
+        teamSearchMoveHint = "Search move to add...",
+        teamApplySlot = "Apply changes to slot",
+        trackerSearchHint = "Search in this playthrough (#number, name, nickname)...",
+        trackerUncaughtSub = "Not caught",
+        trackerCaughtSubFmt = "Lv.%d · %d moves",
+        trackerProfilesTitle = "My Playthroughs / ROM Hacks",
+        trackerNewBtn = "+ New",
+        trackerNewDialogTitle = "New Playthrough / ROM Hack",
+        trackerNewNameLabel = "Name (e.g. Radical Red Nuzlocke)",
+        trackerNewNotesLabel = "Optional notes",
+        trackerRenameTitle = "Rename playthrough",
+        trackerRenameLabel = "Playthrough name",
+        trackerToTeam = "To team",
+        trackerCaughtSwitch = "Caught",
+        trackerLevelPrefix = "Level",
+        trackerNickLabel = "Personal nickname",
+        trackerItemLabel = "Held item",
+        trackerNotesLabel = "Notes (route, EVs, IVs, strategy)",
+        trackerSaveSheetBtn = "Save caught build",
     )
 }

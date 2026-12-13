@@ -67,6 +67,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kurodex.app.data.SpriteLoader
 import com.kurodex.app.data.normalizeSearch
+import com.kurodex.app.domain.i18n.KuroI18n
+import com.kurodex.app.domain.i18n.KuroUiStrings
 import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.MoveInfo
 import com.kurodex.app.domain.model.NatureInfo
@@ -126,7 +128,7 @@ fun TeamBuilderScreen(
                 OutlinedTextField(
                     value = state.teamName,
                     onValueChange = viewModel::updateTeamName,
-                    label = { Text("Nombre del equipo") },
+                    label = { Text(s.teamNameLabel) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -150,7 +152,7 @@ fun TeamBuilderScreen(
                     ) {
                         Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Guardar")
+                        Text(s.btnSave)
                     }
                     OutlinedButton(
                         onClick = { showSavedTeamsSheet = true },
@@ -159,7 +161,7 @@ fun TeamBuilderScreen(
                     ) {
                         Icon(Icons.Rounded.FolderOpen, null, modifier = Modifier.size(16.dp), tint = TextPrimary)
                         Spacer(Modifier.width(6.dp))
-                        Text("Cargar (${state.savedTeams.size})", color = TextPrimary)
+                        Text("${s.btnLoad} (${state.savedTeams.size})", color = TextPrimary)
                     }
                     OutlinedButton(
                         onClick = {
@@ -171,7 +173,7 @@ fun TeamBuilderScreen(
                     ) {
                         Icon(Icons.Rounded.AutoFixHigh, null, modifier = Modifier.size(16.dp), tint = CrimsonAccent)
                         Spacer(Modifier.width(6.dp))
-                        Text("Sugerir", color = CrimsonAccent)
+                        Text(s.btnSuggest, color = CrimsonAccent)
                     }
                     OutlinedButton(
                         onClick = { showShowdownDialog = true },
@@ -200,6 +202,7 @@ fun TeamBuilderScreen(
                             val role = report?.memberRoles?.getOrNull(slotIndex)
                             TeamSlotCard(
                                 slotIndex = slotIndex,
+                                slotPrefix = s.teamSlotPrefix,
                                 member = member,
                                 role = role,
                                 spriteLoader = viewModel.spriteLoader,
@@ -223,7 +226,7 @@ fun TeamBuilderScreen(
                     else -> CrimsonAccent
                 }
                 SectionPanel(
-                    title = "Diagnóstico Estratégico (${state.activeGame.shortName})",
+                    title = "${s.teamDiagTitle} (${state.activeGame.shortName})",
                     trailing = {
                         Text(
                             text = "${report.balanceScore} / 100",
@@ -244,7 +247,11 @@ fun TeamBuilderScreen(
                     )
                     Spacer(Modifier.height(10.dp))
                     Text(
-                        text = "Balance Ofensivo: ${report.physicalAttackers} Físico · ${report.specialAttackers} Especial · ${report.mixedAttackers} Mixto",
+                        text = s.teamOffenseBalanceFmt.format(
+                            report.physicalAttackers,
+                            report.specialAttackers,
+                            report.mixedAttackers,
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextPrimary,
                     )
@@ -293,18 +300,18 @@ fun TeamBuilderScreen(
 
             // Offensive Coverage
             item {
-                SectionPanel("Cobertura Ofensiva (${report.coveredTypes.size}/${report.activeTypes.size} tipos)") {
+                SectionPanel("${s.teamOffenseCovTitle} (${report.coveredTypes.size}/${report.activeTypes.size})") {
                     if (report.uncoveredTypes.isEmpty()) {
-                        Text("¡Cobertura supereficaz perfecta contra todos los tipos activos!", color = StatusGreen, style = MaterialTheme.typography.bodyMedium)
+                        Text(s.teamFullCov, color = StatusGreen, style = MaterialTheme.typography.bodyMedium)
                     } else {
-                        Text("Tipos sin cobertura supereficaz:", style = MaterialTheme.typography.labelMedium, color = CrimsonAccent)
+                        Text(s.teamUncoveredLabel, style = MaterialTheme.typography.labelMedium, color = CrimsonAccent)
                         Spacer(Modifier.height(6.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             report.uncoveredTypes.forEach { TypeBadge(it, compact = true) }
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("Tipos cubiertos:", style = MaterialTheme.typography.labelMedium, color = StatusGreen)
+                    Text(s.teamCoveredLabel, style = MaterialTheme.typography.labelMedium, color = StatusGreen)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         report.coveredTypes.forEach { TypeBadge(it, compact = true) }
@@ -315,7 +322,7 @@ fun TeamBuilderScreen(
             // Speed Tiers
             if (report.speedTiers.isNotEmpty()) {
                 item {
-                    SectionPanel("Escala de Velocidad (Speed Tiers)") {
+                    SectionPanel(s.teamSpeedTiersTitle) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             report.speedTiers.take(12).forEach { tier ->
                                 Surface(
@@ -334,7 +341,7 @@ fun TeamBuilderScreen(
                                             Text(tier.note, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                                         }
                                         Text(
-                                            text = "Vel ${tier.effectiveSpeed}",
+                                            text = "${s.teamSpeedShort} ${tier.effectiveSpeed}",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = if (tier.isTeamMember) StatusGreen else StatusAmber,
@@ -356,6 +363,7 @@ fun TeamBuilderScreen(
             allFormsList = state.allFormsCatalog,
             spriteLoader = viewModel.spriteLoader,
             title = "Pokémon #${slotToPick + 1}",
+            searchHint = s.pickerSearchHint,
             onlyCaughtLabel = s.onlyCaughtChip,
             includeFormsLabel = s.includeFormsChip,
             onSelect = { viewModel.addOrReplaceTeamMember(slotToPick, it) },
@@ -367,6 +375,7 @@ fun TeamBuilderScreen(
     if (memberToEdit != null) {
         TeamMemberEditorSheet(
             member = memberToEdit,
+            strings = s,
             natures = state.natures,
             hasAbilities = state.activeGame.hasAbilities,
             viewModel = viewModel,
@@ -395,7 +404,7 @@ fun TeamBuilderScreen(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp),
             ) {
-                Text("Sugerencias Inteligentes", style = MaterialTheme.typography.titleLarge)
+                Text(s.teamSmartSuggestions, style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.height(8.dp))
                 if (state.isRecommending) {
                     Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -471,15 +480,15 @@ fun TeamBuilderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Equipos Guardados", style = MaterialTheme.typography.titleLarge)
+                    Text(s.teamSavedTeamsTitle, style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = {
                         viewModel.clearTeam()
                         showSavedTeamsSheet = false
-                    }) { Text("Nuevo vacío", color = CrimsonAccent) }
+                    }) { Text(s.teamNewEmpty, color = CrimsonAccent) }
                 }
                 Spacer(Modifier.height(8.dp))
                 if (state.savedTeams.isEmpty()) {
-                    Text("Todavía no has guardado ningún equipo en este contexto.", style = MaterialTheme.typography.bodyMedium)
+                    Text(s.teamNoSaved, style = MaterialTheme.typography.bodyMedium)
                 } else {
                     LazyColumn(
                         modifier = Modifier.heightIn(max = 360.dp),
@@ -505,10 +514,10 @@ fun TeamBuilderScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(saved.teamName, style = MaterialTheme.typography.titleSmall)
-                                        Text("${saved.slots.size} integrantes", style = MaterialTheme.typography.bodySmall)
+                                        Text("${saved.slots.size} ${s.teamMembersSuffix}", style = MaterialTheme.typography.bodySmall)
                                     }
                                     IconButton(onClick = { viewModel.deleteSavedTeam(saved.teamId) }) {
-                                        Icon(Icons.Rounded.Delete, contentDescription = "Eliminar", tint = CrimsonAccent)
+                                        Icon(Icons.Rounded.Delete, contentDescription = null, tint = CrimsonAccent)
                                     }
                                 }
                             }
@@ -527,10 +536,10 @@ fun TeamBuilderScreen(
             containerColor = CarbonSurface,
             titleContentColor = TextPrimary,
             textContentColor = TextPrimary,
-            title = { Text("Importar / Exportar Showdown") },
+            title = { Text(s.teamShowdownTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Copia este texto o pega un equipo de Pokémon Showdown:", style = MaterialTheme.typography.bodySmall)
+                    Text(s.teamShowdownHint, style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = pasteText,
                         onValueChange = { pasteText = it },
@@ -550,18 +559,18 @@ fun TeamBuilderScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = {
                         clipboard.setText(AnnotatedString(pasteText))
-                    }) { Text("Copiar", color = StatusGreen) }
+                    }) { Text(s.btnCopy, color = StatusGreen) }
                     Button(
                         onClick = {
                             viewModel.importTeamShowdown(pasteText)
                             showShowdownDialog = false
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
-                    ) { Text("Importar") }
+                    ) { Text(s.btnImport) }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showShowdownDialog = false }) { Text("Cerrar", color = TextSecondary) }
+                TextButton(onClick = { showShowdownDialog = false }) { Text(s.btnClose, color = TextSecondary) }
             },
         )
     }
@@ -570,6 +579,7 @@ fun TeamBuilderScreen(
 @Composable
 private fun TeamSlotCard(
     slotIndex: Int,
+    slotPrefix: String,
     member: TeamMember?,
     role: String?,
     spriteLoader: SpriteLoader,
@@ -595,7 +605,7 @@ private fun TeamSlotCard(
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = null, tint = CrimsonAccent)
                 Spacer(Modifier.height(4.dp))
-                Text("Ranura ${slotIndex + 1}", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                Text("$slotPrefix ${slotIndex + 1}", style = MaterialTheme.typography.labelMedium, color = TextMuted)
             }
         } else {
             Box(modifier = Modifier.fillMaxSize().padding(8.dp)) {
@@ -650,6 +660,7 @@ private fun TeamSlotCard(
 @Composable
 private fun TeamMemberEditorSheet(
     member: TeamMember,
+    strings: KuroUiStrings,
     natures: List<NatureInfo>,
     hasAbilities: Boolean,
     viewModel: KuroDexViewModel,
@@ -695,12 +706,12 @@ private fun TeamMemberEditorSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(member.pokemon.labeledName, style = MaterialTheme.typography.titleLarge)
-                    TextButton(onClick = onReplacePokemon) { Text("Cambiar Pokémon", color = CrimsonAccent) }
+                    TextButton(onClick = onReplacePokemon) { Text(strings.btnChangePokemon, color = CrimsonAccent) }
                 }
             }
             if (hasAbilities && member.pokemon.allAbilities.isNotEmpty()) {
                 item {
-                    Text("Habilidad", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                    Text(strings.teamAbilityLabel, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                     Spacer(Modifier.height(6.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         member.pokemon.allAbilities.forEach { (ab, hidden) ->
@@ -714,13 +725,13 @@ private fun TeamMemberEditorSheet(
                 }
             }
             item {
-                Text("Naturaleza", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text(strings.teamNatureLabel, style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     natures.forEach { nat ->
                         KuroFilterChip(
                             selected = selectedNature?.id == nat.id,
-                            label = "${nat.name} (${nat.summaryEs})",
+                            label = "${nat.name} (${KuroI18n.localizeNatureSummary(nat.increasedStat, nat.decreasedStat, strings.langCode)})",
                             onClick = { selectedNature = if (selectedNature?.id == nat.id) null else nat },
                         )
                     }
@@ -730,7 +741,7 @@ private fun TeamMemberEditorSheet(
                 OutlinedTextField(
                     value = itemText,
                     onValueChange = { itemText = it },
-                    label = { Text("Objeto equipado (ej. Restos, Vidasfera)") },
+                    label = { Text(strings.teamItemLabel) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -745,7 +756,7 @@ private fun TeamMemberEditorSheet(
                 )
             }
             item {
-                Text("Movimientos (${selectedMoves.size}/4)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
+                Text("${strings.movesTitle} (${selectedMoves.size}/4)", style = MaterialTheme.typography.labelLarge, color = TextSecondary)
                 Spacer(Modifier.height(6.dp))
                 if (selectedMoves.isNotEmpty()) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -760,7 +771,7 @@ private fun TeamMemberEditorSheet(
                 KuroSearchField(
                     value = moveQuery,
                     onValueChange = { moveQuery = it },
-                    placeholder = "Buscar ataque para agregar...",
+                    placeholder = strings.teamSearchMoveHint,
                 )
             }
             items(filteredMoves, key = { it.id }) { mv ->
@@ -784,7 +795,7 @@ private fun TeamMemberEditorSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(mv.name, style = MaterialTheme.typography.labelLarge)
-                            Text("${mv.categoryEs} · Pot ${mv.power ?: "—"}", style = MaterialTheme.typography.bodySmall)
+                            Text("${KuroI18n.localizeMoveCategory(mv.category, strings.langCode)} · ${strings.powShort} ${mv.power ?: "—"}", style = MaterialTheme.typography.bodySmall)
                         }
                         TypeBadge(mv.typeInfo, compact = true)
                     }
@@ -798,7 +809,7 @@ private fun TeamMemberEditorSheet(
                     colors = ButtonDefaults.buttonColors(containerColor = CrimsonAccent),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Aplicar cambios a la ranura")
+                    Text(strings.teamApplySlot)
                 }
             }
         }

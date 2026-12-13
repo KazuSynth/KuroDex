@@ -8,7 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from core.i18n import localize_learn_method, localize_move_category
+from core.i18n import (
+    localize_gender_none,
+    localize_learn_method,
+    localize_move_category,
+    localize_nature_summary,
+    localize_rarity,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,18 +145,7 @@ class NatureInfo:
 
     @property
     def summary_es(self) -> str:
-        if self.is_neutral:
-            return "Neutra"
-        labels = {
-            "atk": "Atq",
-            "def": "Def",
-            "spa": "Atq. Esp",
-            "spd": "Def. Esp",
-            "spe": "Vel",
-        }
-        inc = labels.get(self.increased_stat or "", "")
-        dec = labels.get(self.decreased_stat or "", "")
-        return f"+{inc} / −{dec}"
+        return localize_nature_summary(self.increased_stat, self.decreased_stat)
 
 
 @dataclass(frozen=True, slots=True)
@@ -305,13 +300,7 @@ class PokemonForm:
 
     @property
     def rarity_label(self) -> str:
-        if self.is_paradox:
-            return "Paradoja"
-        if self.is_mythical:
-            return "Singular"
-        if self.is_legendary:
-            return "Legendario"
-        return "Común"
+        return localize_rarity(self.is_paradox, self.is_mythical, self.is_legendary)
 
     @property
     def height_m(self) -> float:
@@ -324,7 +313,7 @@ class PokemonForm:
     @property
     def gender_display(self) -> str:
         if self.gender_rate < 0:
-            return "Sin género"
+            return localize_gender_none()
         female_pct = (self.gender_rate / 8.0) * 100.0
         male_pct = 100.0 - female_pct
         return f"{male_pct:.1f}% ♂ / {female_pct:.1f}% ♀"

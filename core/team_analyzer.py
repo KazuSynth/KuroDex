@@ -9,6 +9,7 @@ Evaluates teams of 1..6 Pokémon under the active game's historical rules:
 
 from __future__ import annotations
 
+from core.i18n import tr
 from core.models import (
     GameContext,
     PokemonForm,
@@ -49,29 +50,29 @@ def classify_role(member: TeamMember, has_split: bool) -> str:
 
     if max_bulk >= 95 and max_bulk >= max_off:
         if bulk_phys >= bulk_spec + 12:
-            return "Muro Físico"
+            return tr("role_phys_wall")
         if bulk_spec >= bulk_phys + 12:
-            return "Muro Especial"
-        return "Tanque Equilibrado"
+            return tr("role_spec_wall")
+        return tr("role_bal_tank")
 
     if abs(offense_phys - offense_spec) <= 12 and max_off >= 85:
-        return "Atacante Mixto Rápido" if p.spe >= 90 else "Atacante Mixto"
+        return tr("role_fast_mixed") if p.spe >= 90 else tr("role_mixed")
 
     if offense_phys > offense_spec:
         if p.spe >= 95:
-            return "Atacante Físico Rápido"
+            return tr("role_fast_phys")
         if bulk_phys >= 85:
-            return "Luchador Físico (Bulky)"
-        return "Atacante Físico"
+            return tr("role_bulky_phys")
+        return tr("role_phys")
 
     if offense_spec >= offense_phys:
         if p.spe >= 95:
-            return "Atacante Especial Rápido"
+            return tr("role_fast_spec")
         if bulk_spec >= 85:
-            return "Atacante Especial (Bulky)"
-        return "Atacante Especial"
+            return tr("role_bulky_spec")
+        return tr("role_spec")
 
-    return "Soporte / Utilidad"
+    return tr("role_support")
 
 
 class TeamAnalyzer:
@@ -112,15 +113,15 @@ class TeamAnalyzer:
             safe_switchins = resist_counts[atk_type] + immune_counts[atk_type]
             if w >= 3:
                 critical_alerts.append(
-                    f"Debilidad crítica a {atk_type.name}: {w} integrantes son débiles (resistencias/inmunidades: {safe_switchins})."
+                    tr("alert_crit_weak", type=atk_type.name, w=w, safe=safe_switchins)
                 )
             elif w >= 1 and safe_switchins == 0 and len(members) >= 2:
                 critical_alerts.append(
-                    f"Sin respuesta segura ante {atk_type.name}: {w} débil(es) y ninguna resistencia ni inmunidad al cambio."
+                    tr("alert_no_switchin", type=atk_type.name, w=w)
                 )
             elif w == 2 and safe_switchins < 2 and len(members) >= 3:
                 warnings.append(
-                    f"Cuidado con {atk_type.name}: 2 integrantes débiles con solo {safe_switchins} resistencia(s)."
+                    tr("warn_shared_weak", type=atk_type.name, safe=safe_switchins)
                 )
 
         # 2. Offensive coverage & Historical Physical/Special balance
@@ -184,9 +185,9 @@ class TeamAnalyzer:
 
         if len(members) >= 3:
             if physical_attackers > 0 and special_attackers == 0 and mixed_attackers == 0:
-                warnings.append("Desbalance ofensivo: todo el equipo ataca por el lado Físico (vulnerable a muros físicos).")
+                warnings.append(tr("warn_all_phys"))
             elif special_attackers > 0 and physical_attackers == 0 and mixed_attackers == 0:
-                warnings.append("Desbalance ofensivo: todo el equipo ataca por el lado Especial (vulnerable a muros especiales).")
+                warnings.append(tr("warn_all_spec"))
 
         # 3. Speed Tiers ladder
         speed_entries: list[SpeedTierEntry] = []
@@ -200,7 +201,7 @@ class TeamAnalyzer:
                     base_speed=member.pokemon.spe,
                     effective_speed=eff_spe,
                     is_team_member=True,
-                    note=f"Tu equipo{nat_note}",
+                    note=tr("speed_your_team", nat=nat_note),
                 )
             )
         for bench in (speed_benchmarks or []):
@@ -212,7 +213,7 @@ class TeamAnalyzer:
                     base_speed=bench.spe,
                     effective_speed=bench.spe,
                     is_team_member=False,
-                    note="Amenaza rápida",
+                    note=tr("speed_fast_threat"),
                 )
             )
         speed_entries.sort(key=lambda e: (-e.effective_speed, not e.is_team_member, e.name))

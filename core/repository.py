@@ -10,8 +10,10 @@ from pathlib import Path
 
 from core.i18n import (
     get_active_language,
+    localize_egg_groups,
     localize_form_name,
     localize_generation_meta,
+    localize_growth_rate,
     localize_nature_name,
     localize_type_name,
 )
@@ -109,6 +111,13 @@ class PokedexRepository:
         self._has_move_i18n = {"name_pt_br", "description_en", "description_pt_br"}.issubset(move_cols)
         ab_cols = {row["name"] for row in self._conn.execute("PRAGMA table_info(abilities)").fetchall()}
         self._has_ability_desc_en = "description_en" in ab_cols
+        self._has_ability_pt_br = {"name_pt_br", "description_pt_br"}.issubset(ab_cols)
+        sp_cols = {row["name"] for row in self._conn.execute("PRAGMA table_info(pokemon_species)").fetchall()}
+        self._has_species_i18n = {"genus_en", "genus_pt_br", "flavor_text_en", "flavor_text_pt_br"}.issubset(sp_cols)
+        tables = {r[0] for r in self._conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        self._has_i18n_lookup = "i18n_lookup" in tables
+        self._evo_i18n: dict[str, tuple[str, str]] = {}
+        self._enc_i18n: dict[str, tuple[str, str]] = {}
         self._reload_static_caches()
 
     @property
@@ -235,18 +244,13 @@ class PokedexRepository:
                 is_special_pre_gen4=bool(row["is_special_pre_gen4"]),
             )
 
-        ab_select = (
-            "SELECT id, identifier, name, name_en, description, description_en FROM abilities ORDER BY id"
-            if self._has_ability_desc_en
-            else "SELECT id, identifier, name, name_en, description FROM abilities ORDER BY id"
-        )
-        for row in self._conn.execute(ab_select):
-            ab_name = row["name_en"] if lang == "en" and row["name_en"] else row["name"]
-            ab_desc = (
-                row["description_en"]
-                if lang == "en" and self._has_ability_desc_en and row["description_en"]
-                else row["description"]
-            )
+        ab_cols_sql = ["id", "identifier", "name", "name_en", "description"]
+        if self._has_ability_desc_en:
+            ab_cols_sql.append("description_en")
+        if self._has_ability_pt_br:
+            ab_cols_sql.extend(["name_pt_br", "description_pt_br"])
+        for row in self._conn.execute(f"SELECT {', '.join(ab_cols_sql)} FROM abilities ORDER BY id"):
+            ab_name, ab_desc = self._localized_ability_fields(row, lang)
             self._abilities_cache[row["id"]] = AbilityInfo(
                 id=row["id"],
                 identifier=row["identifier"],
@@ -254,6 +258,48 @@ class PokedexRepository:
                 name_en=row["name_en"],
                 description=ab_desc,
             )
+
+        self._evo_i18n.clear()
+        self._enc_i18n.clear()
+        if self._has_i18n_lookup:
+            for row in self._conn.execute(
+                "SELECT category, key_text, text_es, text_pt_br, text_en FROM i18n_lookup"
+            ):
+                if row["category"] == "evo":
+                    self._evo_i18n[row["key_text"]] = (row["text_pt_br"], row["text_en"])
+                elif row["category"] == "encounter_method":
+                    self._enc_i18n[row["key_text"]] = (row["text_es"], row["text_pt_br"])
+
+    def _localized_ability_fields(self, row: sqlite3.Row, lang: str) -> tuple[str, str]:
+        name_es = row["name"]
+        name_en = row["name_en"] or name_es
+        desc_es = row["description"] or ""
+        if lang == "en":
+            desc_en = row["description_en"] if self._has_ability_desc_en and row["description_en"] else desc_es
+            return name_en, desc_en
+        if lang == "pt_BR" and self._has_ability_pt_br:
+            name_pt = row["name_pt_br"] or name_en or name_es
+            desc_pt = row["description_pt_br"] or desc_es
+            return name_pt, desc_pt
+        return name_es, desc_es
+
+    def _localize_evo_detail(self, detail_es: str, lang: str) -> str:
+        if not detail_es or lang == "es":
+            return detail_es
+        pair = self._evo_i18n.get(detail_es)
+        if pair is not None:
+            return pair[0] if lang == "pt_BR" else pair[1]
+        if lang == "en" and detail_es.startswith("Nv. "):
+            return "Lv. " + detail_es[4:]
+        return detail_es
+
+    def _localize_encounter_method(self, method_en: str, lang: str) -> str:
+        if not method_en or lang == "en":
+            return method_en
+        pair = self._enc_i18n.get(method_en)
+        if pair is not None:
+            return pair[0] if lang == "es" else pair[1]
+        return method_en
 
     # ------------------------------------------------------------------
     # Context, Types, Natures, TypeEngine
@@ -525,14 +571,23 @@ class PokedexRepository:
             move_ids = []
         lang = get_active_language()
         mon_name = row["name_en"] if lang == "en" and row["name_en"] else row["name"]
+        genus = row["genus"]
+        flavor = row["flavor_text"]
+        if self._has_species_i18n:
+            if lang == "en":
+                genus = row["genus_en"] or genus
+                flavor = row["flavor_text_en"] or flavor
+            elif lang == "pt_BR":
+                genus = row["genus_pt_br"] or genus
+                flavor = row["flavor_text_pt_br"] or flavor
         return PokemonForm(
             form_id=row["form_id"],
             species_id=row["species_id"],
             identifier=row["identifier"],
             name=mon_name,
             name_en=row["name_en"],
-            genus=row["genus"],
-            flavor_text=row["flavor_text"],
+            genus=genus,
+            flavor_text=flavor,
             form_name=localize_form_name(row["form_name"], lang),
             showdown_name=row["showdown_name"],
             is_default=bool(row["is_default"]),
@@ -559,8 +614,8 @@ class PokedexRepository:
             gender_rate=row["gender_rate"],
             capture_rate=row["capture_rate"],
             base_happiness=row["base_happiness"],
-            growth_rate=row["growth_rate"],
-            egg_groups=row["egg_groups"],
+            growth_rate=localize_growth_rate(row["growth_rate"], lang),
+            egg_groups=localize_egg_groups(row["egg_groups"], lang),
             caught=bool(row["caught"]),
             shiny_caught=bool(row["shiny_caught"]),
             nickname=row["nickname"] or "",
@@ -609,6 +664,7 @@ class PokedexRepository:
                 ps.name_en,
                 ps.genus,
                 ps.flavor_text,
+                {("ps.genus_en, ps.genus_pt_br, ps.flavor_text_en, ps.flavor_text_pt_br," if self._has_species_i18n else "")}
                 pf.form_name,
                 pf.showdown_name,
                 pf.is_default,
@@ -758,6 +814,7 @@ class PokedexRepository:
                 ps.name_en,
                 ps.genus,
                 ps.flavor_text,
+                {("ps.genus_en, ps.genus_pt_br, ps.flavor_text_en, ps.flavor_text_pt_br," if self._has_species_i18n else "")}
                 pf.form_name,
                 pf.showdown_name,
                 pf.is_default,
@@ -826,6 +883,7 @@ class PokedexRepository:
                 ps.name_en,
                 ps.genus,
                 ps.flavor_text,
+                {("ps.genus_en, ps.genus_pt_br, ps.flavor_text_en, ps.flavor_text_pt_br," if self._has_species_i18n else "")}
                 pf.form_name,
                 pf.showdown_name,
                 pf.is_default,
@@ -1092,7 +1150,7 @@ class PokedexRepository:
                     default_form_id=stage_form_id,
                     name=stage_name,
                     evolves_from_species_id=cur["evolves_from_species_id"],
-                    evolution_detail=stage_detail,
+                    evolution_detail=self._localize_evo_detail(stage_detail, get_active_language()),
                     sprite_path=stage_sprite,
                     shiny_path=stage_shiny,
                     is_available_in_gen=cur["debut_generation_id"] <= game.generation_id,
@@ -1109,13 +1167,14 @@ class PokedexRepository:
                 cond = "Factor Gigamax"
             else:
                 cond = "Megaevolución"
+            lang_now = get_active_language()
             ordered.append(
                 EvolutionStage(
                     species_id=int(active_special_form["species_id"]),
                     default_form_id=int(active_special_form["id"]),
-                    name=str(active_special_form["form_name"]),
+                    name=localize_form_name(str(active_special_form["form_name"]), lang_now),
                     evolves_from_species_id=int(active_special_form["species_id"]),
-                    evolution_detail=cond,
+                    evolution_detail=self._localize_evo_detail(cond, lang_now),
                     sprite_path=str(active_special_form["sprite_path"] or ""),
                     shiny_path=str(active_special_form["shiny_path"] or ""),
                     is_available_in_gen=True,
@@ -1301,10 +1360,11 @@ class PokedexRepository:
                 """,
                 (form_id, game_id),
             ).fetchall()
+        lang = get_active_language()
         return [
             EncounterEntry(
                 location_name=r["location_name"],
-                method=r["method"],
+                method=self._localize_encounter_method(r["method"], lang),
                 min_level=r["min_level"],
                 max_level=r["max_level"],
                 chance=r["chance"],
@@ -1373,10 +1433,14 @@ class PokedexRepository:
         return moves
 
     def list_abilities(self, generation_id: int, *, search: str = "") -> list[AbilityInfo]:
-        ab_cols = "id, identifier, name, name_en, description, description_en" if self._has_ability_desc_en else "id, identifier, name, name_en, description"
+        ab_cols = ["id", "identifier", "name", "name_en", "description"]
+        if self._has_ability_desc_en:
+            ab_cols.append("description_en")
+        if self._has_ability_pt_br:
+            ab_cols.extend(["name_pt_br", "description_pt_br"])
         rows = self._conn.execute(
             f"""
-            SELECT {ab_cols}
+            SELECT {', '.join(ab_cols)}
             FROM abilities
             WHERE debut_generation_id <= ?
             ORDER BY name
@@ -1384,21 +1448,19 @@ class PokedexRepository:
             (generation_id,),
         ).fetchall()
         lang = get_active_language()
-        abilities = [
-            AbilityInfo(
-                id=r["id"],
-                identifier=r["identifier"],
-                name=r["name_en"] if lang == "en" and r["name_en"] else r["name"],
-                name_en=r["name_en"],
-                description=(
-                    r["description_en"]
-                    if lang == "en" and self._has_ability_desc_en and r["description_en"]
-                    else r["description"]
-                ),
+        abilities: list[AbilityInfo] = []
+        for r in rows:
+            ab_name, ab_desc = self._localized_ability_fields(r, lang)
+            abilities.append(
+                AbilityInfo(
+                    id=r["id"],
+                    identifier=r["identifier"],
+                    name=ab_name,
+                    name_en=r["name_en"],
+                    description=ab_desc,
+                )
             )
-            for r in rows
-        ]
-        if lang == "en":
+        if lang != "es":
             abilities.sort(key=lambda a: a.name)
         norm = _normalize_search(search)
         if norm:
