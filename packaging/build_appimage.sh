@@ -78,7 +78,7 @@ for dst in (
     img.save(dst, "PNG")
 PY
 
-cat > "$APPDIR/kurodex.desktop" <<'EOF'
+cat > "$APPDIR/io.github.kazusynth.kurodex.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=KuroDex
@@ -90,12 +90,13 @@ Categories=Game;
 StartupWMClass=kurodex
 StartupNotify=true
 EOF
-cp "$APPDIR/kurodex.desktop" "$APPDIR/usr/share/applications/kurodex.desktop"
+cp "$APPDIR/io.github.kazusynth.kurodex.desktop" "$APPDIR/usr/share/applications/io.github.kazusynth.kurodex.desktop"
 
-cat > "$APPDIR/usr/share/metainfo/kurodex.appdata.xml" <<'EOF'
+RELEASE_DATE="$(date -u +%Y-%m-%d)"
+cat > "$APPDIR/usr/share/metainfo/io.github.kazusynth.kurodex.appdata.xml" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
-  <id>kurodex</id>
+  <id>io.github.kazusynth.kurodex</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
   <name>KuroDex</name>
@@ -107,8 +108,12 @@ cat > "$APPDIR/usr/share/metainfo/kurodex.appdata.xml" <<'EOF'
       Showdown import/export, custom capture trackers, and ES/PT-BR/EN localization.
     </p>
   </description>
-  <launchable type="desktop-id">kurodex.desktop</launchable>
+  <launchable type="desktop-id">io.github.kazusynth.kurodex.desktop</launchable>
   <url type="homepage">https://github.com/KazuSynth/KuroDex</url>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <release version="1.2.0" date="${RELEASE_DATE}" />
+  </releases>
   <provides>
     <binary>KuroDex</binary>
   </provides>
@@ -147,7 +152,7 @@ else
 fi
 
 rm -f "$OUT_APPIMAGE"
-ARCH="$ARCH" "${APPIMAGETOOL_CMD[@]}" --runtime-file "$RUNTIME_BIN" "$APPDIR" "$OUT_APPIMAGE"
+ARCH="$ARCH" "${APPIMAGETOOL_CMD[@]}" --no-appstream --runtime-file "$RUNTIME_BIN" "$APPDIR" "$OUT_APPIMAGE"
 chmod +x "$OUT_APPIMAGE"
 
 SIZE_MB="$("$PYTHON_BIN" -c "from pathlib import Path; print(f'{Path(\"$OUT_APPIMAGE\").stat().st_size / (1024*1024):.1f}')")"

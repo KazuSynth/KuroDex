@@ -1,4 +1,4 @@
-name: Build KuroDex (Linux AppImage, Windows & Android)
+name: Build KuroDex (Linux, Windows & Android)
 
 on:
   push:
@@ -12,7 +12,7 @@ on:
         default: all
         options:
           - all
-          - linux-appimage
+          - linux
           - windows-x64
           - windows-x86
           - android
@@ -82,10 +82,10 @@ jobs:
           path: kurodex-data.tar
           retention-days: 1
 
-  build-linux-appimage:
-    name: Build Linux AppImage (x86_64)
+  build-linux:
+    name: Build Linux (x86_64 portable)
     needs: prepare-data
-    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'linux-appimage'
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'all' || inputs.target == 'linux'
     runs-on: ubuntu-latest
     env:
       PYTHONUTF8: "1"
@@ -108,10 +108,10 @@ jobs:
           tar -xf kurodex-data.tar
           rm -f kurodex-data.tar
 
-      - name: Install Linux Qt & AppImage system dependencies
+      - name: Install Linux Qt system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libdbus-1-3 file
+          sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libxcb-cursor0 libdbus-1-3
 
       - name: Install Python dependencies (PySide6)
         run: |
@@ -128,30 +128,25 @@ jobs:
           pyinstaller --noconfirm --clean packaging/kurodex.spec
           python packaging/copy_runtime_data.py
 
-      - name: Build Linux AppImage
-        run: |
-          chmod +x packaging/build_appimage.sh
-          SKIP_PYINSTALLER=1 ./packaging/build_appimage.sh
-
-      - name: Verify Linux AppImage artifact
+      - name: Verify Linux bundle & create portable tar.gz
         run: |
           python - <<'PY'
           import os
           from pathlib import Path
 
-          appimage = Path("dist/KuroDex-Linux-x86_64.AppImage")
-          assert appimage.is_file(), "AppImage was not created"
-          assert os.access(appimage, os.X_OK), "AppImage is not executable"
-          size_mb = appimage.stat().st_size / (1024 * 1024)
-          print(f"Verified {appimage} ({size_mb:.1f} MB)")
-          assert size_mb > 40.0, f"AppImage unexpectedly small: {size_mb:.1f} MB"
+          exe = Path("dist/KuroDex/KuroDex")
+          assert exe.is_file() and os.access(exe, os.X_OK), "dist/KuroDex/KuroDex missing or not executable"
+          assert Path("dist/KuroDex/data/pokedex.db").is_file(), "pokedex.db missing from Linux bundle"
+          assert any(Path("dist/KuroDex/data/sprites").rglob("*.webp")), "WebP sprites missing from Linux bundle"
           PY
+          tar -czf dist/KuroDex-Linux-x86_64.tar.gz -C dist KuroDex
+          ls -lh dist/KuroDex-Linux-x86_64.tar.gz
 
-      - name: Upload Linux AppImage artifact
+      - name: Upload Linux portable artifact
         uses: actions/upload-artifact@v7
         with:
-          name: KuroDex-Linux-x86_64-AppImage
-          path: dist/KuroDex-Linux-x86_64.AppImage
+          name: KuroDex-Linux-x86_64
+          path: dist/KuroDex-Linux-x86_64.tar.gz
 
   build-windows-x64:
     name: Build Windows x64 (PySide6)
@@ -348,7 +343,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release (tags v*)
     needs:
-      - build-linux-appimage
+      - build-linux
       - build-windows-x64
       - build-windows-x86
       - build-android
@@ -366,7 +361,7 @@ jobs:
       - name: Verify all 4 release binaries are present
         run: |
           ls -lh release-assets/
-          test -f release-assets/KuroDex-Linux-x86_64.AppImage
+          test -f release-assets/KuroDex-Linux-x86_64.tar.gz
           test -f release-assets/KuroDex-Windows-x64.zip
           test -f release-assets/KuroDex-Windows-x86.zip
           test -f release-assets/KuroDex-Android.apk
@@ -375,7 +370,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release-assets/KuroDex-Linux-x86_64.AppImage
+            release-assets/KuroDex-Linux-x86_64.tar.gz
             release-assets/KuroDex-Windows-x64.zip
             release-assets/KuroDex-Windows-x86.zip
             release-assets/KuroDex-Android.apk

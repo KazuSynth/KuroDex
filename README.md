@@ -32,7 +32,7 @@ Descarga el paquete más reciente desde [Releases](https://github.com/KazuSynth/
 
 - **Android (8.0+):** Instala `KuroDex-Android.apk`.
 - **Windows (portable — 64 y 32 bits):** Descomprime `KuroDex-Windows-x64.zip` (64 bits) o `KuroDex-Windows-x86.zip` (32 bits) y abre `KuroDex\KuroDex.exe`.
-- **Linux (`.AppImage` `x86_64`):** Dale permisos de ejecución (`chmod +x KuroDex-Linux-x86_64.AppImage`) y ejecútalo (`./KuroDex-Linux-x86_64.AppImage`). Al actualizar a una nueva versión, migra automáticamente la base de datos conservando tus equipos y perfiles de captura.
+- **Linux (`x86_64` portable):** Descomprime `KuroDex-Linux-x86_64.tar.gz` (`tar -xzf KuroDex-Linux-x86_64.tar.gz`) y abre `./KuroDex/KuroDex`.
 
 Todas las versiones incluyen la base de datos y los sprites; funcionan completamente offline tras descargarse.
 
@@ -70,8 +70,8 @@ python kurodex.py
 Para generar ejecutables portables o compilar todo en la nube:
 
 - **Windows:** `.\packaging\build_windows.ps1` → genera `dist\KuroDex-Windows-x64.zip` (o `x86` en Python 32 bits).
-- **Linux:** `./packaging/build_appimage.sh` (`.AppImage` autocontenido) o `./packaging/build_linux.sh` (carpeta portable).
-- **Compilar todo en GitHub Actions (sin compilar en tu equipo):** usa **Actions → Build KuroDex (Linux AppImage, Windows & Android) → Run workflow** con `all` (por defecto) para generar a la vez el `.AppImage`, Windows `x64`/`x86` y el `.apk` de Android, o selecciona solo una plataforma (`linux-appimage`, `windows-x64`, `windows-x86` o `android`). Al subir un tag `v*`, los 4 binarios se publican automáticamente en Releases.
+- **Linux:** `./packaging/build_linux.sh` (carpeta portable `.tar.gz`) o `./packaging/build_appimage.sh` (`.AppImage` local opcional).
+- **Compilar todo en GitHub Actions (sin compilar en tu equipo):** usa **Actions → Build KuroDex (Linux, Windows & Android) → Run workflow** con `all` (por defecto) para generar a la vez Linux `x86_64` (`.tar.gz`), Windows `x64`/`x86` (`.zip`) y Android (`.apk`), o selecciona solo una plataforma (`linux`, `windows-x64`, `windows-x86` o `android`). Al subir un tag `v*`, los 4 binarios se publican automáticamente en Releases.
 
 ### 3. Android (Kotlin + Jetpack Compose)
 
@@ -95,7 +95,7 @@ cd android
 
 ```text
 KuroDex/
-├── .github/     # Workflow CI/CD unificado (Linux .AppImage, Windows x64/x86 y Android .apk)
+├── .github/     # Workflow CI/CD unificado (Linux .tar.gz, Windows x64/x86 y Android .apk)
 ├── android/     # App Android nativa (Kotlin + Jetpack Compose + Material 3) y prepare_assets.py
 ├── core/        # Lógica compartida en Python (Pokédex, i18n ES/PT-BR/EN, tipos, equipos y Showdown)
 ├── ui_desktop/  # Interfaz de escritorio en PySide6 / PyQt5 (Windows y Linux)
@@ -106,7 +106,7 @@ KuroDex/
 
 ## Estado y licencia
 
-- **Estado:** En desarrollo activo (**v1.2.0**). Binarios disponibles para **Android 8.0+ (`.apk`)**, **Windows (x64 y x86 / 32 bits)** y **Linux (`.AppImage` `x86_64`)**.
+- **Estado:** En desarrollo activo (**v1.2.0**). Binarios disponibles para **Android 8.0+ (`.apk`)**, **Windows (x64 y x86 / 32 bits)** y **Linux (`x86_64` portable)**.
 - **Datos:** Construido con datos y sprites de [PokéAPI](https://pokeapi.co/). Proyecto independiente sin afiliación con Nintendo, Game Freak ni The Pokémon Company.
 - **Licencia:** Código fuente bajo [MIT](./LICENSE) *(el binario portable de Windows 32 bits empaqueta PyQt5 bajo GPLv3)*.
 - **Créditos / IA:** Lo normal es decir *"me apoyé en la IA para hacer esto"*; siendo honestos, **Antigravity** hizo casi todo el trabajo pesado con mi dirección, ideas y apoyo moral.
