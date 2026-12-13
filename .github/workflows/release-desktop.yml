@@ -28,9 +28,9 @@ jobs:
       PYTHONUTF8: "1"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -76,7 +76,7 @@ jobs:
           PY
 
       - name: Upload shared offline data artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kurodex-offline-data
           path: kurodex-data.tar
@@ -91,14 +91,14 @@ jobs:
       PYTHONUTF8: "1"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Download & extract shared offline data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: kurodex-offline-data
           path: .
@@ -148,7 +148,7 @@ jobs:
           PY
 
       - name: Upload Linux AppImage artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: KuroDex-Linux-x86_64-AppImage
           path: dist/KuroDex-Linux-x86_64.AppImage
@@ -162,15 +162,15 @@ jobs:
       PYTHONUTF8: "1"
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           architecture: x64
 
       - name: Download shared offline data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: kurodex-offline-data
           path: .
@@ -199,7 +199,7 @@ jobs:
           python -c "from pathlib import Path; import shutil; assert Path('dist/KuroDex/KuroDex.exe').is_file(); assert Path('dist/KuroDex/data/pokedex.db').is_file(); assert any(Path('dist/KuroDex/data/sprites').rglob('*.webp')); shutil.make_archive('dist/KuroDex-Windows-x64', 'zip', 'dist', 'KuroDex')"
 
       - name: Upload Windows x64 artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: KuroDex-Windows-x64
           path: dist/KuroDex-Windows-x64.zip
@@ -215,9 +215,9 @@ jobs:
       PYTEST_QT_API: pyqt5
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           architecture: x86
@@ -226,7 +226,7 @@ jobs:
         run: python -c "import struct; bits = struct.calcsize('P') * 8; print('Python bits:', bits); assert bits == 32"
 
       - name: Download shared offline data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: kurodex-offline-data
           path: .
@@ -255,7 +255,7 @@ jobs:
           python -c "from pathlib import Path; import shutil, struct; exe = Path('dist/KuroDex/KuroDex.exe'); data = exe.read_bytes(); pe_off = struct.unpack_from('<I', data, 0x3C)[0]; machine = struct.unpack_from('<H', data, pe_off + 4)[0]; assert machine == 0x014C, f'Expected x86 PE (0x014C), got {hex(machine)}'; assert Path('dist/KuroDex/data/pokedex.db').is_file(); assert any(Path('dist/KuroDex/data/sprites').rglob('*.webp')); shutil.make_archive('dist/KuroDex-Windows-x86', 'zip', 'dist', 'KuroDex')"
 
       - name: Upload Windows x86 (32-bit) artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: KuroDex-Windows-x86
           path: dist/KuroDex-Windows-x86.zip
@@ -267,19 +267,19 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Download shared offline data
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: kurodex-offline-data
           path: .
@@ -340,7 +340,7 @@ jobs:
           PY
 
       - name: Upload Android APK artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: KuroDex-Android-APK
           path: dist/KuroDex-Android.apk
@@ -357,7 +357,7 @@ jobs:
 
     steps:
       - name: Download all release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: KuroDex-*
           path: release-assets

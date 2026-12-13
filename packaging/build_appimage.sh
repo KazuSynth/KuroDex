@@ -53,7 +53,11 @@ fi
 
 echo "[3/4] Armando estructura AppDir en $APPDIR..."
 rm -rf "$APPDIR"
-mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/icons/hicolor/256x256/apps" "$APPDIR/usr/share/applications"
+mkdir -p \
+  "$APPDIR/usr/bin" \
+  "$APPDIR/usr/share/icons/hicolor/256x256/apps" \
+  "$APPDIR/usr/share/applications" \
+  "$APPDIR/usr/share/metainfo"
 
 cp -a "$ROOT_DIR/dist/KuroDex" "$APPDIR/usr/bin/KuroDex"
 
@@ -87,6 +91,29 @@ StartupWMClass=kurodex
 StartupNotify=true
 EOF
 cp "$APPDIR/kurodex.desktop" "$APPDIR/usr/share/applications/kurodex.desktop"
+
+cat > "$APPDIR/usr/share/metainfo/kurodex.appdata.xml" <<'EOF'
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>kurodex</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>KuroDex</name>
+  <summary>Historical offline Pokédex (Gen I–IX) and strategic team analyzer</summary>
+  <description>
+    <p>
+      KuroDex is an offline-first historical Pokédex covering Generations I through IX
+      with regional forms, Mega Evolutions, Gigantamax forms, strategic team analysis,
+      Showdown import/export, custom capture trackers, and ES/PT-BR/EN localization.
+    </p>
+  </description>
+  <launchable type="desktop-id">kurodex.desktop</launchable>
+  <url type="homepage">https://github.com/KazuSynth/KuroDex</url>
+  <provides>
+    <binary>KuroDex</binary>
+  </provides>
+</component>
+EOF
 
 cat > "$APPDIR/AppRun" <<'EOF'
 #!/usr/bin/env bash

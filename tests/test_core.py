@@ -16,6 +16,7 @@ from core import (
     TeamRecommender,
     export_showdown,
     import_showdown,
+    set_language_preference,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -32,9 +33,18 @@ GAME_SUN_MOON_GEN7 = 15
 GAME_SCARLET_VIOLET_GEN9 = 20
 
 
+@pytest.fixture(autouse=True)
+def _default_spanish_locale() -> None:
+    """Keep tests deterministic on CI runners with en_US / pt_BR system locales (e.g. Windows)."""
+    set_language_preference("es")
+    yield
+    set_language_preference("es")
+
+
 @pytest.fixture(scope="module")
 def repo() -> PokedexRepository:
     assert DB_PATH.exists(), f"Missing database at {DB_PATH}"
+    set_language_preference("es")
     r = PokedexRepository(DB_PATH)
     yield r
     r.close()
@@ -42,11 +52,17 @@ def repo() -> PokedexRepository:
 
 @pytest.fixture()
 def writable_repo(tmp_path: Path) -> PokedexRepository:
+    set_language_preference("es")
     copy_db = tmp_path / "pokedex.db"
     shutil.copy2(DB_PATH, copy_db)
     r = PokedexRepository(copy_db)
     yield r
     r.close()
+    for suffix in ("", "-wal", "-shm"):
+        try:
+            Path(f"{copy_db}{suffix}").unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def test_core_has_zero_qt_imports() -> None:
