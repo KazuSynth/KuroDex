@@ -16,6 +16,11 @@ on:
           - windows-x64
           - windows-x86
           - android
+      release_tag:
+        description: "Tag opcional para publicar GitHub Release al compilar todo (ej. v1.3.0)"
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -341,13 +346,13 @@ jobs:
           path: dist/KuroDex-Android.apk
 
   publish-release:
-    name: Publish GitHub Release (tags v*)
+    name: Publish GitHub Release (tags v* o release_tag)
     needs:
       - build-linux
       - build-windows-x64
       - build-windows-x86
       - build-android
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.target == 'all' && inputs.release_tag != '')
     runs-on: ubuntu-latest
 
     steps:
@@ -369,6 +374,8 @@ jobs:
       - name: Attach all binaries to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || inputs.release_tag }}
+          generate_release_notes: true
           files: |
             release-assets/KuroDex-Linux-x86_64.tar.gz
             release-assets/KuroDex-Windows-x64.zip
