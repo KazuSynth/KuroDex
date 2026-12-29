@@ -5,6 +5,7 @@ import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.EncounterEntry
 import com.kurodex.app.domain.model.EvolutionStage
 import com.kurodex.app.domain.model.GameContext
+import com.kurodex.app.domain.model.ItemInfo
 import com.kurodex.app.domain.model.LearnsetEntry
 import com.kurodex.app.domain.model.MoveInfo
 import com.kurodex.app.domain.model.NatureInfo
@@ -28,7 +29,12 @@ interface PokedexDataSource {
     fun getLatestGameWithLearnset(formId: Int, speciesId: Int): GameContext?
     fun listTypes(generationId: Int): List<TypeInfo>
     fun getTypeEngine(gameId: Int): TypeEngine
-    fun listNatures(): List<NatureInfo>
+    fun listNatures(
+        search: String = "",
+        increasedStat: String? = null,
+        decreasedStat: String? = null,
+        neutralOnly: Boolean = false,
+    ): List<NatureInfo>
 
     fun listPokemon(
         gameId: Int,
@@ -68,6 +74,11 @@ interface PokedexDataSource {
     ): List<MoveInfo>
 
     fun listAbilities(generationId: Int, search: String = ""): List<AbilityInfo>
+    fun listItems(
+        generationId: Int = 9,
+        search: String = "",
+        categoryKey: String = "all",
+    ): List<ItemInfo> = emptyList()
     fun getTopSpeedThreats(gameId: Int, limit: Int = 8): List<PokemonForm>
 
     fun findPokemonByShowdownName(rawName: String, gameId: Int): PokemonForm?

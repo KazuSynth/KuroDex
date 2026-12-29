@@ -20,6 +20,7 @@ import com.kurodex.app.domain.model.DefensiveProfile
 import com.kurodex.app.domain.model.EncounterEntry
 import com.kurodex.app.domain.model.EvolutionStage
 import com.kurodex.app.domain.model.GameContext
+import com.kurodex.app.domain.model.ItemInfo
 import com.kurodex.app.domain.model.LearnsetEntry
 import com.kurodex.app.domain.model.MoveInfo
 import com.kurodex.app.domain.model.NatureInfo
@@ -105,13 +106,19 @@ data class KuroDexUiState(
     val compareLeftProfile: DefensiveProfile? = null,
     val compareRightProfile: DefensiveProfile? = null,
 
-    // Encyclopedia
-    val dexTabIndex: Int = 0, // 0 = Movimientos, 1 = Habilidades, 2 = Naturalezas
+    // Encyclopedia (0 = Movimientos, 1 = Objetos, 2 = Habilidades, 3 = Naturalezas)
+    val dexTabIndex: Int = 0,
     val dexSearch: String = "",
     val dexMoveTypeId: Int? = null,
     val dexMoveCategory: String = "all",
+    val dexItemCategory: String = "all",
+    val dexNatureIncreasedStat: String? = null,
+    val dexNatureDecreasedStat: String? = null,
+    val dexNatureNeutralOnly: Boolean = false,
     val moves: List<MoveInfo> = emptyList(),
+    val items: List<ItemInfo> = emptyList(),
     val abilities: List<AbilityInfo> = emptyList(),
+    val filteredNatures: List<NatureInfo> = emptyList(),
 
     // Tracker
     val profiles: List<TrackerProfile> = emptyList(),
@@ -158,6 +165,23 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     private var formsLoadedGameKey: String? = null
     private var trackerLoadedProfileKey: String? = null
     private var dexLoadedGenKey: String? = null
+
+    // In-RAM encyclopedia cache per (generationId, lang) for instant low-end filtering
+    private data class DexCacheKey(val generationId: Int, val lang: String)
+    private var dexCacheKey: DexCacheKey? = null
+    private var dexMovesIndexed: List<Pair<MoveInfo, String>> = emptyList()
+    private var dexItemsIndexed: List<Pair<ItemInfo, String>> = emptyList()
+    private var dexAbilitiesIndexed: List<Pair<AbilityInfo, String>> = emptyList()
+    private var dexNaturesIndexed: List<Pair<NatureInfo, String>> = emptyList()
+
+    private fun invalidateDexCache() {
+        dexLoadedGenKey = null
+        dexCacheKey = null
+        dexMovesIndexed = emptyList()
+        dexItemsIndexed = emptyList()
+        dexAbilitiesIndexed = emptyList()
+        dexNaturesIndexed = emptyList()
+    }
 
     init {
         initializeDatabase()
@@ -322,15 +346,9 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     private fun ensureEncyclopediaLoaded() {
         val s = _uiState.value
         val key = "${s.activeGame.generationId}:${s.activeLanguage}"
-        if (dexLoadedGenKey == key && s.moves.isNotEmpty()) return
+        if (dexLoadedGenKey == key && dexCacheKey == DexCacheKey(s.activeGame.generationId, s.activeLanguage)) return
         dexLoadedGenKey = key
-        refreshEncyclopedia()
-        if (s.natures.isEmpty()) {
-            viewModelScope.launch {
-                val nats = withContext(Dispatchers.IO) { repo.listNatures() }
-                _uiState.update { it.copy(natures = nats) }
-            }
-        }
+        refreshEncyclopedia(debounced = false)
     }
 
     fun setLanguage(pref: String) {
@@ -350,7 +368,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
         invalidateCatalogCache()
         formsLoadedGameKey = null
         trackerLoadedProfileKey = null
-        dexLoadedGenKey = null
+        invalidateDexCache()
 
         viewModelScope.launch {
             val s = _uiState.value
@@ -440,7 +458,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     fun selectGameContext(game: GameContext) {
         invalidateCatalogCache()
         formsLoadedGameKey = null
-        dexLoadedGenKey = null
+        invalidateDexCache()
         viewModelScope.launch {
             val state = _uiState.value
             val profileId = state.activeProfile?.profileId
@@ -496,6 +514,7 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
                         activeTypes = types,
                         filterType1Id = it.filterType1Id?.takeIf { id -> types.any { t -> t.id == id } },
                         filterType2Id = it.filterType2Id?.takeIf { id -> types.any { t -> t.id == id } },
+                        dexMoveTypeId = it.dexMoveTypeId?.takeIf { id -> types.any { t -> t.id == id } },
                         catalog = filtered,
                         allActiveCatalog = allMons,
                         allFormsCatalog = emptyList(),
@@ -1018,45 +1037,151 @@ class KuroDexViewModel(application: Application) : AndroidViewModel(application)
     }
 
     // ------------------------------------------------------------------
-    // Secondary Encyclopedia
+    // Secondary Encyclopedia (4-tab quick lookup with in-RAM cache)
     // ------------------------------------------------------------------
 
     fun selectDexTab(index: Int) {
-        _uiState.update { it.copy(dexTabIndex = index) }
+        val clamped = index.coerceIn(0, 3)
+        if (_uiState.value.dexTabIndex == clamped) return
+        _uiState.update { it.copy(dexTabIndex = clamped, dexSearch = "") }
+        refreshEncyclopedia(debounced = false)
     }
 
     fun updateDexSearch(query: String) {
         _uiState.update { it.copy(dexSearch = query) }
-        refreshEncyclopedia()
+        refreshEncyclopedia(debounced = true)
     }
 
     fun updateDexMoveType(typeId: Int?) {
         _uiState.update { it.copy(dexMoveTypeId = typeId) }
-        refreshEncyclopedia()
+        refreshEncyclopedia(debounced = false)
     }
 
     fun updateDexMoveCategory(category: String) {
         _uiState.update { it.copy(dexMoveCategory = category) }
-        refreshEncyclopedia()
+        refreshEncyclopedia(debounced = false)
     }
 
-    private fun refreshEncyclopedia() {
+    fun updateDexItemCategory(categoryKey: String) {
+        _uiState.update { it.copy(dexItemCategory = categoryKey) }
+        refreshEncyclopedia(debounced = false)
+    }
+
+    fun updateDexNatureUpFilter(stat: String?, neutralOnly: Boolean = false) {
+        _uiState.update {
+            it.copy(
+                dexNatureIncreasedStat = if (neutralOnly) null else stat,
+                dexNatureDecreasedStat = if (neutralOnly) null else it.dexNatureDecreasedStat,
+                dexNatureNeutralOnly = neutralOnly,
+            )
+        }
+        refreshEncyclopedia(debounced = false)
+    }
+
+    fun updateDexNatureDownFilter(stat: String?) {
+        _uiState.update {
+            it.copy(
+                dexNatureDecreasedStat = stat,
+                dexNatureNeutralOnly = if (stat != null) false else it.dexNatureNeutralOnly,
+            )
+        }
+        refreshEncyclopedia(debounced = false)
+    }
+
+    private fun refreshEncyclopedia(debounced: Boolean) {
         dexJob?.cancel()
         dexJob = viewModelScope.launch {
-            delay(100)
+            if (debounced) delay(120)
+            if (!::repo.isInitialized) return@launch
             val s = _uiState.value
-            withContext(Dispatchers.IO) {
-                val moves = repo.listMoves(
-                    generationId = s.activeGame.generationId,
-                    search = s.dexSearch,
-                    typeId = s.dexMoveTypeId,
-                    category = s.dexMoveCategory,
+            val genId = s.activeGame.generationId
+            val lang = s.activeLanguage
+            val key = DexCacheKey(genId, lang)
+
+            if (dexCacheKey != key) {
+                val loaded = withContext(Dispatchers.IO) {
+                    val rawMoves = repo.listMoves(generationId = genId)
+                    val rawItems = repo.listItems(generationId = genId)
+                    val abilitiesGenId = if (genId < 3) 9 else genId
+                    val rawAbilities = repo.listAbilities(generationId = abilitiesGenId)
+                    val rawNatures = repo.listNatures()
+                    listOf(rawMoves, rawItems, rawAbilities, rawNatures)
+                }
+                @Suppress("UNCHECKED_CAST")
+                val rawMoves = loaded[0] as List<MoveInfo>
+                @Suppress("UNCHECKED_CAST")
+                val rawItems = loaded[1] as List<ItemInfo>
+                @Suppress("UNCHECKED_CAST")
+                val rawAbilities = loaded[2] as List<AbilityInfo>
+                @Suppress("UNCHECKED_CAST")
+                val rawNatures = loaded[3] as List<NatureInfo>
+
+                withContext(Dispatchers.Default) {
+                    dexMovesIndexed = rawMoves.map { mv ->
+                        mv to normalizeSearch("${mv.name} ${mv.nameEn} ${mv.effectText} ${mv.description} ${mv.typeInfo.name}")
+                    }
+                    dexItemsIndexed = rawItems.map { it ->
+                        it to normalizeSearch("${it.name} ${it.nameEn} ${it.effectText} ${it.description}")
+                    }
+                    dexAbilitiesIndexed = rawAbilities.map { ab ->
+                        ab to normalizeSearch("${ab.name} ${ab.nameEn} ${ab.effectText} ${ab.description}")
+                    }
+                    dexNaturesIndexed = rawNatures.map { nat ->
+                        val extra = if (nat.isNeutral) "neutra neutral" else ""
+                        nat to normalizeSearch(
+                            "${nat.name} ${nat.nameEn} ${nat.identifier} " +
+                                "${KuroI18n.localizeNatureSummary(nat.increasedStat, nat.decreasedStat, lang)} " +
+                                "${KuroI18n.localizeStatShort(nat.increasedStat, lang)} " +
+                                "${KuroI18n.localizeStatShort(nat.decreasedStat, lang)} $extra"
+                        )
+                    }
+                    dexCacheKey = key
+                    dexLoadedGenKey = "$genId:$lang"
+                }
+                if (s.natures.isEmpty()) {
+                    _uiState.update { it.copy(natures = rawNatures) }
+                }
+            }
+
+            val latest = _uiState.value
+            val norm = normalizeSearch(latest.dexSearch)
+            val filtered = withContext(Dispatchers.Default) {
+                val mvList = dexMovesIndexed.mapNotNull { (mv, hay) ->
+                    if (latest.dexMoveTypeId != null && mv.typeInfo.id != latest.dexMoveTypeId) return@mapNotNull null
+                    if (latest.dexMoveCategory != "all" && mv.category != latest.dexMoveCategory) return@mapNotNull null
+                    if (norm.isNotEmpty() && norm !in hay) return@mapNotNull null
+                    mv
+                }
+                val itemList = dexItemsIndexed.mapNotNull { (item, hay) ->
+                    if (latest.dexItemCategory != "all" && item.categoryKey != latest.dexItemCategory) return@mapNotNull null
+                    if (norm.isNotEmpty() && norm !in hay) return@mapNotNull null
+                    item
+                }
+                val abList = dexAbilitiesIndexed.mapNotNull { (ab, hay) ->
+                    if (norm.isNotEmpty() && norm !in hay) return@mapNotNull null
+                    ab
+                }
+                val natList = dexNaturesIndexed.mapNotNull { (nat, hay) ->
+                    if (latest.dexNatureNeutralOnly && !nat.isNeutral) return@mapNotNull null
+                    if (latest.dexNatureIncreasedStat != null && nat.increasedStat != latest.dexNatureIncreasedStat) return@mapNotNull null
+                    if (latest.dexNatureDecreasedStat != null && nat.decreasedStat != latest.dexNatureDecreasedStat) return@mapNotNull null
+                    if (norm.isNotEmpty() && norm !in hay) return@mapNotNull null
+                    nat
+                }
+                Quadruple(mvList, itemList, abList, natList)
+            }
+            _uiState.update {
+                it.copy(
+                    moves = filtered.first,
+                    items = filtered.second,
+                    abilities = filtered.third,
+                    filteredNatures = filtered.fourth,
                 )
-                val abilities = repo.listAbilities(s.activeGame.generationId, search = s.dexSearch)
-                _uiState.update { it.copy(moves = moves, abilities = abilities) }
             }
         }
     }
+
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
     // ------------------------------------------------------------------
     // Tracker & Custom Playthrough Profiles

@@ -34,7 +34,7 @@ def copy_clean_database() -> None:
     try:
         src_conn.backup(dst_conn)
         dst_conn.execute("PRAGMA journal_mode = DELETE")
-        dst_conn.execute("PRAGMA user_version = 1")
+        dst_conn.execute("PRAGMA user_version = 2")
         dst_conn.commit()
     finally:
         dst_conn.close()

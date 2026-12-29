@@ -2,7 +2,7 @@
 -- SQLite 3 (WAL mode, strict foreign keys, zero visible IDs in UI)
 
 PRAGMA foreign_keys = ON;
-PRAGMA user_version = 1;
+PRAGMA user_version = 2;
 
 CREATE TABLE IF NOT EXISTS generations (
     id INTEGER PRIMARY KEY,
@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS abilities (
     description TEXT NOT NULL DEFAULT '',
     description_en TEXT NOT NULL DEFAULT '',
     description_pt_br TEXT NOT NULL DEFAULT '',
+    effect_es TEXT NOT NULL DEFAULT '',
+    effect_en TEXT NOT NULL DEFAULT '',
+    effect_pt_br TEXT NOT NULL DEFAULT '',
     debut_generation_id INTEGER NOT NULL
 );
 
@@ -127,6 +130,9 @@ CREATE TABLE IF NOT EXISTS moves (
     description TEXT NOT NULL DEFAULT '',
     description_en TEXT NOT NULL DEFAULT '',
     description_pt_br TEXT NOT NULL DEFAULT '',
+    effect_es TEXT NOT NULL DEFAULT '',
+    effect_en TEXT NOT NULL DEFAULT '',
+    effect_pt_br TEXT NOT NULL DEFAULT '',
     debut_generation_id INTEGER NOT NULL
 );
 
@@ -148,7 +154,26 @@ CREATE TABLE IF NOT EXISTS move_gen_data (
     accuracy INTEGER,
     pp INTEGER,
     priority INTEGER NOT NULL DEFAULT 0,
+    effect_chance INTEGER,
     PRIMARY KEY (move_id, generation_id)
+);
+
+CREATE TABLE IF NOT EXISTS items (
+    id INTEGER PRIMARY KEY,
+    identifier TEXT NOT NULL UNIQUE,
+    category_key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    name_en TEXT NOT NULL,
+    name_pt_br TEXT NOT NULL DEFAULT '',
+    effect_es TEXT NOT NULL DEFAULT '',
+    effect_en TEXT NOT NULL DEFAULT '',
+    effect_pt_br TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    description_en TEXT NOT NULL DEFAULT '',
+    description_pt_br TEXT NOT NULL DEFAULT '',
+    fling_power INTEGER,
+    cost INTEGER NOT NULL DEFAULT 0,
+    debut_generation_id INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS learnsets (
@@ -257,3 +282,4 @@ CREATE INDEX IF NOT EXISTS idx_encounters_lookup ON encounters(form_id, game_id)
 CREATE INDEX IF NOT EXISTS idx_regional_dex_order ON regional_dex_entries(game_id, entry_order);
 CREATE INDEX IF NOT EXISTS idx_user_tracker_game ON user_tracker(game_id, caught, shiny_caught);
 CREATE INDEX IF NOT EXISTS idx_user_teams_game ON user_teams(game_id);
+CREATE INDEX IF NOT EXISTS idx_items_cat_gen ON items(category_key, debut_generation_id);

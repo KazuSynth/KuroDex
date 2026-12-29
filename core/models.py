@@ -67,6 +67,11 @@ class AbilityInfo:
     name: str
     name_en: str
     description: str
+    effect_text: str = ""
+
+    @property
+    def primary_effect(self) -> str:
+        return self.effect_text or self.description
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,10 +89,36 @@ class MoveInfo:
     accuracy: int | None
     pp: int | None
     priority: int = 0
+    effect_chance: int | None = None
+    effect_text: str = ""
 
     @property
     def category_es(self) -> str:
         return localize_move_category(self.category)
+
+    @property
+    def primary_effect(self) -> str:
+        return self.effect_text or self.description
+
+
+@dataclass(frozen=True, slots=True)
+class ItemInfo:
+    """Historical item metadata and battle/usage mechanics."""
+
+    id: int
+    identifier: str
+    name: str
+    name_en: str
+    category_key: str
+    effect_text: str
+    description: str
+    fling_power: int | None = None
+    cost: int = 0
+    debut_generation_id: int = 1
+
+    @property
+    def primary_effect(self) -> str:
+        return self.effect_text or self.description
 
 
 @dataclass(frozen=True, slots=True)

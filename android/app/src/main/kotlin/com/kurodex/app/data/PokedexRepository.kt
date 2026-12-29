@@ -9,6 +9,7 @@ import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.EncounterEntry
 import com.kurodex.app.domain.model.EvolutionStage
 import com.kurodex.app.domain.model.GameContext
+import com.kurodex.app.domain.model.ItemInfo
 import com.kurodex.app.domain.model.LearnsetEntry
 import com.kurodex.app.domain.model.MoveInfo
 import com.kurodex.app.domain.model.NatureInfo
@@ -140,10 +141,14 @@ class PokedexRepository(
     private var naturesCache: List<NatureInfo>? = null
     private val typeEngines = LinkedHashMap<Int, TypeEngine>()
     private var hasMoveI18nCols: Boolean = false
+    private var hasMoveEffectCols: Boolean = false
+    private var hasMoveGenEffectChanceCol: Boolean = false
     private var hasAbilityDescEnCol: Boolean = false
     private var hasAbilityPtBrCols: Boolean = false
+    private var hasAbilityEffectCols: Boolean = false
     private var hasSpeciesI18nCols: Boolean = false
     private var hasI18nLookupTable: Boolean = false
+    private var hasItemsTable: Boolean = false
     private val evoI18nCache = HashMap<String, Pair<String, String>>()
     private val encI18nCache = HashMap<String, Pair<String, String>>()
 
@@ -160,6 +165,14 @@ class PokedexRepository(
             while (c.moveToNext()) if (idx >= 0) moveCols.add(c.getString(idx))
         }
         hasMoveI18nCols = setOf("name_pt_br", "description_en", "description_pt_br").all { it in moveCols }
+        hasMoveEffectCols = setOf("effect_es", "effect_en", "effect_pt_br").all { it in moveCols }
+
+        val moveGenCols = mutableSetOf<String>()
+        db.rawQuery("PRAGMA table_info(move_gen_data)", null).use { c ->
+            val idx = c.getColumnIndex("name")
+            while (c.moveToNext()) if (idx >= 0) moveGenCols.add(c.getString(idx))
+        }
+        hasMoveGenEffectChanceCol = "effect_chance" in moveGenCols
 
         val abCols = mutableSetOf<String>()
         db.rawQuery("PRAGMA table_info(abilities)", null).use { c ->
@@ -168,6 +181,7 @@ class PokedexRepository(
         }
         hasAbilityDescEnCol = "description_en" in abCols
         hasAbilityPtBrCols = setOf("name_pt_br", "description_pt_br").all { it in abCols }
+        hasAbilityEffectCols = setOf("effect_es", "effect_en", "effect_pt_br").all { it in abCols }
 
         val spCols = mutableSetOf<String>()
         db.rawQuery("PRAGMA table_info(pokemon_species)", null).use { c ->
@@ -180,6 +194,29 @@ class PokedexRepository(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'i18n_lookup'",
             null,
         ).use { it.moveToFirst() }
+
+        hasItemsTable = db.rawQuery(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'items'",
+            null,
+        ).use { it.moveToFirst() }
+    }
+
+    private fun resolveEffectLocalized(
+        effectEs: String?,
+        effectEn: String?,
+        effectPt: String?,
+        lang: String,
+    ): String = when (lang) {
+        "en" -> effectEn?.takeIf { it.isNotBlank() }
+            ?: effectEs?.takeIf { it.isNotBlank() }
+            ?: ""
+        "pt_BR" -> effectPt?.takeIf { it.isNotBlank() }
+            ?: effectEn?.takeIf { it.isNotBlank() }
+            ?: effectEs?.takeIf { it.isNotBlank() }
+            ?: ""
+        else -> effectEs?.takeIf { it.isNotBlank() }
+            ?: effectEn?.takeIf { it.isNotBlank() }
+            ?: ""
     }
 
     private fun resolveAbilityLocalized(
@@ -373,6 +410,7 @@ class PokedexRepository(
             add("id"); add("identifier"); add("name"); add("name_en"); add("description")
             if (hasAbilityDescEnCol) add("description_en")
             if (hasAbilityPtBrCols) { add("name_pt_br"); add("description_pt_br") }
+            if (hasAbilityEffectCols) { add("effect_es"); add("effect_en"); add("effect_pt_br") }
         }.joinToString(", ")
         db.rawQuery("SELECT $abCols FROM abilities ORDER BY id", null).use { c ->
             while (c.moveToNext()) {
@@ -383,14 +421,19 @@ class PokedexRepository(
                 var col = 5
                 val descEn = if (hasAbilityDescEnCol) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
                 val namePt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
-                val descPt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
+                val descPt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effEs = if (hasAbilityEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effEn = if (hasAbilityEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effPt = if (hasAbilityEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
                 val (abName, abDesc) = resolveAbilityLocalized(nameEs, nameEn, descEs, descEn, namePt, descPt, lang)
+                val abEffect = resolveEffectLocalized(effEs, effEn, effPt, lang)
                 abilitiesCache[id] = AbilityInfo(
                     id = id,
                     identifier = c.getString(1),
                     name = abName,
                     nameEn = nameEn,
                     description = abDesc,
+                    effectText = abEffect,
                 )
             }
         }
@@ -611,32 +654,65 @@ class PokedexRepository(
         engine
     }
 
-    override fun listNatures(): List<NatureInfo> = synchronized(lock) {
-        naturesCache?.let { return it }
-        val lang = activeLang
-        val list = mutableListOf<NatureInfo>()
-        db.rawQuery(
-            "SELECT id, identifier, name, name_en, increased_stat, decreased_stat FROM natures ORDER BY name",
-            null,
-        ).use { c ->
-            while (c.moveToNext()) {
-                val ident = c.getString(1)
-                val nameEs = c.getString(2)
-                val nameEn = c.getString(3)
-                list.add(
-                    NatureInfo(
-                        id = c.getInt(0),
-                        identifier = ident,
-                        name = KuroI18n.localizeNatureName(ident, nameEs, nameEn, lang),
-                        nameEn = nameEn,
-                        increasedStat = if (c.isNull(4)) null else c.getString(4),
-                        decreasedStat = if (c.isNull(5)) null else c.getString(5),
-                    )
-                )
+    override fun listNatures(
+        search: String,
+        increasedStat: String?,
+        decreasedStat: String?,
+        neutralOnly: Boolean,
+    ): List<NatureInfo> {
+        val base = synchronized(lock) {
+            naturesCache ?: run {
+                val lang = activeLang
+                val list = mutableListOf<NatureInfo>()
+                db.rawQuery(
+                    "SELECT id, identifier, name, name_en, increased_stat, decreased_stat FROM natures ORDER BY name",
+                    null,
+                ).use { c ->
+                    while (c.moveToNext()) {
+                        val ident = c.getString(1)
+                        val nameEs = c.getString(2)
+                        val nameEn = c.getString(3)
+                        list.add(
+                            NatureInfo(
+                                id = c.getInt(0),
+                                identifier = ident,
+                                name = KuroI18n.localizeNatureName(ident, nameEs, nameEn, lang),
+                                nameEn = nameEn,
+                                increasedStat = if (c.isNull(4)) null else c.getString(4),
+                                decreasedStat = if (c.isNull(5)) null else c.getString(5),
+                            )
+                        )
+                    }
+                }
+                if (lang != "es") list.sortBy { normalizeSearch(it.name) }
+                naturesCache = list
+                list
             }
         }
-        naturesCache = list
-        list
+
+        val norm = normalizeSearch(search)
+        if (norm.isEmpty() && increasedStat == null && decreasedStat == null && !neutralOnly) {
+            return base
+        }
+        val lang = activeLang
+        return base.filter { nat ->
+            if (neutralOnly && !nat.isNeutral) return@filter false
+            if (increasedStat != null && nat.increasedStat != increasedStat) return@filter false
+            if (decreasedStat != null && nat.decreasedStat != decreasedStat) return@filter false
+            if (norm.isNotEmpty()) {
+                val haystack = buildString {
+                    append(nat.name).append(' ')
+                    append(nat.nameEn).append(' ')
+                    append(nat.identifier).append(' ')
+                    append(KuroI18n.localizeNatureSummary(nat.increasedStat, nat.decreasedStat, lang)).append(' ')
+                    append(KuroI18n.localizeStatShort(nat.increasedStat, lang)).append(' ')
+                    append(KuroI18n.localizeStatShort(nat.decreasedStat, lang)).append(' ')
+                    if (nat.isNeutral) append("neutra neutral")
+                }
+                if (norm !in normalizeSearch(haystack)) return@filter false
+            }
+            true
+        }
     }
 
     private fun parseIntListJson(raw: String?): List<Int> {
@@ -1278,7 +1354,11 @@ class PokedexRepository(
     ): List<LearnsetEntry> {
         val isGenMode = gameId in GENERATION_CANONICAL_GAME_IDS.values
         val args = mutableListOf<String>()
-        val i18nCols = if (hasMoveI18nCols) ", m.name_pt_br, m.description_en, m.description_pt_br" else ""
+        val extraCols = buildString {
+            if (hasMoveI18nCols) append(", m.name_pt_br, m.description_en, m.description_pt_br")
+            if (hasMoveGenEffectChanceCol) append(", mgd.effect_chance")
+            if (hasMoveEffectCols) append(", m.effect_es, m.effect_en, m.effect_pt_br")
+        }
         val sql: String
 
         if (isGenMode) {
@@ -1299,7 +1379,7 @@ class PokedexRepository(
                 SELECT
                     m.id, m.identifier, m.name, m.name_en, m.description,
                     mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority,
-                    l.method, MIN(l.level) AS level$i18nCols
+                    l.method, MIN(l.level) AS level$extraCols
                 FROM learnsets l
                 INNER JOIN moves m ON m.id = l.move_id
                 INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = ?
@@ -1328,7 +1408,7 @@ class PokedexRepository(
                 SELECT
                     m.id, m.identifier, m.name, m.name_en, m.description,
                     mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority,
-                    l.method, l.level$i18nCols
+                    l.method, l.level$extraCols
                 FROM learnsets l
                 INNER JOIN moves m ON m.id = l.move_id
                 INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = ?
@@ -1356,10 +1436,16 @@ class PokedexRepository(
                 val nameEs = c.getString(2)
                 val nameEn = c.getString(3)
                 val descEs = c.getString(4) ?: ""
-                val namePt = if (hasMoveI18nCols && !c.isNull(13)) c.getString(13) else null
-                val descEn = if (hasMoveI18nCols && !c.isNull(14)) c.getString(14) else null
-                val descPt = if (hasMoveI18nCols && !c.isNull(15)) c.getString(15) else null
+                var col = 13
+                val namePt = if (hasMoveI18nCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val descEn = if (hasMoveI18nCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val descPt = if (hasMoveI18nCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effectChance = if (hasMoveGenEffectChanceCol) { val v = if (!c.isNull(col)) c.getInt(col) else null; col++; v } else null
+                val effEs = if (hasMoveEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effEn = if (hasMoveEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effPt = if (hasMoveEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
                 val (mvName, mvDesc) = resolveMoveLocalized(nameEs, nameEn, descEs, namePt, descEn, descPt, lang)
+                val mvEffect = resolveEffectLocalized(effEs, effEn, effPt, lang)
                 entries.add(
                     LearnsetEntry(
                         move = MoveInfo(
@@ -1374,6 +1460,8 @@ class PokedexRepository(
                             accuracy = if (c.isNull(8)) null else c.getInt(8),
                             pp = if (c.isNull(9)) null else c.getInt(9),
                             priority = c.getInt(10),
+                            effectChance = effectChance,
+                            effectText = mvEffect,
                         ),
                         method = c.getString(11),
                         level = c.getInt(12),
@@ -1435,12 +1523,16 @@ class PokedexRepository(
         category: String,
     ): List<MoveInfo> {
         val args = mutableListOf(generationId.toString(), generationId.toString())
-        val i18nCols = if (hasMoveI18nCols) ", m.name_pt_br, m.description_en, m.description_pt_br" else ""
+        val extraCols = buildString {
+            if (hasMoveI18nCols) append(", m.name_pt_br, m.description_en, m.description_pt_br")
+            if (hasMoveGenEffectChanceCol) append(", mgd.effect_chance")
+            if (hasMoveEffectCols) append(", m.effect_es, m.effect_en, m.effect_pt_br")
+        }
         val sb = StringBuilder(
             """
             SELECT
                 m.id, m.identifier, m.name, m.name_en, m.description,
-                mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority$i18nCols
+                mgd.type_id, mgd.category, mgd.power, mgd.accuracy, mgd.pp, mgd.priority$extraCols
             FROM moves m
             INNER JOIN move_gen_data mgd ON mgd.move_id = m.id AND mgd.generation_id = ?
             WHERE m.debut_generation_id <= ?
@@ -1464,10 +1556,16 @@ class PokedexRepository(
                 val nameEs = c.getString(2)
                 val nameEn = c.getString(3)
                 val descEs = c.getString(4) ?: ""
-                val namePt = if (hasMoveI18nCols && !c.isNull(11)) c.getString(11) else null
-                val descEn = if (hasMoveI18nCols && !c.isNull(12)) c.getString(12) else null
-                val descPt = if (hasMoveI18nCols && !c.isNull(13)) c.getString(13) else null
+                var col = 11
+                val namePt = if (hasMoveI18nCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val descEn = if (hasMoveI18nCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val descPt = if (hasMoveI18nCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effectChance = if (hasMoveGenEffectChanceCol) { val v = if (!c.isNull(col)) c.getInt(col) else null; col++; v } else null
+                val effEs = if (hasMoveEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effEn = if (hasMoveEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effPt = if (hasMoveEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
                 val (mvName, mvDesc) = resolveMoveLocalized(nameEs, nameEn, descEs, namePt, descEn, descPt, lang)
+                val mvEffect = resolveEffectLocalized(effEs, effEn, effPt, lang)
                 moves.add(
                     MoveInfo(
                         id = c.getInt(0),
@@ -1481,17 +1579,19 @@ class PokedexRepository(
                         accuracy = if (c.isNull(8)) null else c.getInt(8),
                         pp = if (c.isNull(9)) null else c.getInt(9),
                         priority = c.getInt(10),
+                        effectChance = effectChance,
+                        effectText = mvEffect,
                     )
                 )
             }
         }
         if (lang != "es") {
-            moves.sortBy { it.name }
+            moves.sortBy { normalizeSearch(it.name) }
         }
         val norm = normalizeSearch(search)
         if (norm.isEmpty()) return moves
         return moves.filter { mv ->
-            norm in normalizeSearch("${mv.name} ${mv.nameEn} ${mv.description} ${mv.typeInfo.name}")
+            norm in normalizeSearch("${mv.name} ${mv.nameEn} ${mv.effectText} ${mv.description} ${mv.typeInfo.name}")
         }
     }
 
@@ -1502,6 +1602,7 @@ class PokedexRepository(
             add("id"); add("identifier"); add("name"); add("name_en"); add("description")
             if (hasAbilityDescEnCol) add("description_en")
             if (hasAbilityPtBrCols) { add("name_pt_br"); add("description_pt_br") }
+            if (hasAbilityEffectCols) { add("effect_es"); add("effect_en"); add("effect_pt_br") }
         }.joinToString(", ")
         db.rawQuery(
             "SELECT $abCols FROM abilities WHERE debut_generation_id <= ? ORDER BY name",
@@ -1514,8 +1615,12 @@ class PokedexRepository(
                 var col = 5
                 val descEn = if (hasAbilityDescEnCol) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
                 val namePt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
-                val descPt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
+                val descPt = if (hasAbilityPtBrCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effEs = if (hasAbilityEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effEn = if (hasAbilityEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; col++; v } else null
+                val effPt = if (hasAbilityEffectCols) { val v = if (!c.isNull(col)) c.getString(col) else null; v } else null
                 val (abName, abDesc) = resolveAbilityLocalized(nameEs, nameEn, descEs, descEn, namePt, descPt, lang)
+                val abEffect = resolveEffectLocalized(effEs, effEn, effPt, lang)
                 abilities.add(
                     AbilityInfo(
                         id = c.getInt(0),
@@ -1523,17 +1628,95 @@ class PokedexRepository(
                         name = abName,
                         nameEn = nameEn,
                         description = abDesc,
+                        effectText = abEffect,
                     )
                 )
             }
         }
         if (lang != "es") {
-            abilities.sortBy { it.name }
+            abilities.sortBy { normalizeSearch(it.name) }
         }
         val norm = normalizeSearch(search)
         if (norm.isEmpty()) return abilities
         return abilities.filter { ab ->
-            norm in normalizeSearch("${ab.name} ${ab.nameEn} ${ab.description}")
+            norm in normalizeSearch("${ab.name} ${ab.nameEn} ${ab.effectText} ${ab.description}")
+        }
+    }
+
+    override fun listItems(
+        generationId: Int,
+        search: String,
+        categoryKey: String,
+    ): List<ItemInfo> {
+        if (!hasItemsTable) return emptyList()
+        val args = mutableListOf(generationId.toString())
+        val sb = StringBuilder(
+            """
+            SELECT
+                id, identifier, category_key,
+                name, name_en, name_pt_br,
+                effect_es, effect_en, effect_pt_br,
+                description, description_en, description_pt_br,
+                fling_power, cost, debut_generation_id
+            FROM items
+            WHERE debut_generation_id <= ?
+            """.trimIndent()
+        )
+        if (categoryKey != "all" && categoryKey.isNotBlank()) {
+            sb.append(" AND category_key = ?")
+            args.add(categoryKey)
+        }
+        sb.append(" ORDER BY name")
+
+        val items = mutableListOf<ItemInfo>()
+        val lang = activeLang
+        db.rawQuery(sb.toString(), args.toTypedArray()).use { c ->
+            while (c.moveToNext()) {
+                val nameEs = c.getString(3)
+                val nameEn = c.getString(4)
+                val namePt = c.getString(5)
+                val effEs = c.getString(6)
+                val effEn = c.getString(7)
+                val effPt = c.getString(8)
+                val descEs = c.getString(9) ?: ""
+                val descEn = c.getString(10)
+                val descPt = c.getString(11)
+
+                val itemName = when (lang) {
+                    "en" -> nameEn.ifBlank { nameEs }
+                    "pt_BR" -> namePt?.takeIf { it.isNotBlank() } ?: nameEn.ifBlank { nameEs }
+                    else -> nameEs.ifBlank { nameEn }
+                }
+                val itemEffect = resolveEffectLocalized(effEs, effEn, effPt, lang)
+                val itemDesc = when (lang) {
+                    "en" -> descEn?.takeIf { it.isNotBlank() } ?: descEs
+                    "pt_BR" -> descPt?.takeIf { it.isNotBlank() }
+                        ?: descEn?.takeIf { it.isNotBlank() }
+                        ?: descEs
+                    else -> descEs.ifBlank { descEn ?: "" }
+                }
+
+                items.add(
+                    ItemInfo(
+                        id = c.getInt(0),
+                        identifier = c.getString(1),
+                        name = itemName,
+                        nameEn = nameEn,
+                        categoryKey = c.getString(2),
+                        effectText = itemEffect,
+                        description = itemDesc,
+                        flingPower = if (c.isNull(12)) null else c.getInt(12),
+                        cost = c.getInt(13),
+                        debutGenerationId = c.getInt(14),
+                    )
+                )
+            }
+        }
+        items.sortBy { normalizeSearch(it.name) }
+        val norm = normalizeSearch(search)
+        if (norm.isEmpty()) return items
+        return items.filter { it ->
+            norm in normalizeSearch("${it.name} ${it.nameEn} ${it.effectText} ${it.description}")
         }
     }
 

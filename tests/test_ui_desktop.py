@@ -541,3 +541,91 @@ def test_pc_language_switcher_live_pt_br_en_and_lazy_startup(window: MainWindow,
     window._ctrl.set_language("es")
     qtbot.wait(20)
     assert window._nav_buttons[2].text() == "Equipos"
+
+
+def test_encyclopedia_four_tabs_items_natures_and_gen1_abilities(window: MainWindow, qtbot) -> None:
+    # Navigate to EncyclopediaView (index 3)
+    window._select_nav(3)
+    qtbot.wait(30)
+    enc = window._encyclopedia_view
+
+    # 1. Exact 4-tab order: Movimientos -> Objetos -> Habilidades -> Naturalezas
+    assert enc._tabs.count() == 4
+    tab_titles = [enc._tabs.tabText(i) for i in range(4)]
+    assert "Movimientos" in tab_titles[0]
+    assert "Objetos" in tab_titles[1]
+    assert "Habilidades" in tab_titles[2]
+    assert "Naturalezas" in tab_titles[3]
+
+    # 2. Items tab lists items and filters by text ("Garra Rápida") and category ("held_battle")
+    enc._tabs.setCurrentIndex(1)
+    qtbot.wait(20)
+    assert enc._items_table.rowCount() >= 480
+
+    idx_held = enc._item_cat_combo.findData("held_battle")
+    assert idx_held >= 0
+    enc._item_cat_combo.setCurrentIndex(idx_held)
+    qtbot.wait(20)
+    held_count = enc._items_table.rowCount()
+    assert 0 < held_count < 480
+
+    enc._item_search.setText("Garra Rápida")
+    qtbot.waitUntil(lambda: enc._items_table.rowCount() == 1, timeout=1500)
+    assert enc._items_table.item(0, 0).text() == "Garra Rápida"
+    assert "20%" in enc._items_table.item(0, 2).text()
+
+    # 3. Natures tab filters by "Solo neutras" (5 rows) and +10% / −10%
+    enc._tabs.setCurrentIndex(3)
+    qtbot.wait(20)
+    assert enc._natures_table.rowCount() == 25
+
+    enc._nature_neutral_chk.setChecked(True)
+    qtbot.wait(20)
+    assert enc._natures_table.rowCount() == 5
+    assert not enc._nature_up_combo.isEnabled()
+    assert not enc._nature_down_combo.isEnabled()
+
+    enc._nature_neutral_chk.setChecked(False)
+    qtbot.wait(20)
+    assert enc._nature_up_combo.isEnabled()
+    assert enc._nature_down_combo.isEnabled()
+    assert enc._natures_table.rowCount() == 25
+
+    idx_up_spe = enc._nature_up_combo.findData("spe")
+    idx_down_spa = enc._nature_down_combo.findData("spa")
+    assert idx_up_spe >= 0 and idx_down_spa >= 0
+    assert "+10%" in enc._nature_up_combo.itemText(idx_up_spe)
+    assert "−10%" in enc._nature_down_combo.itemText(idx_down_spa)
+
+    enc._nature_up_combo.setCurrentIndex(idx_up_spe)
+    enc._nature_down_combo.setCurrentIndex(idx_down_spa)
+    qtbot.wait(20)
+    assert enc._natures_table.rowCount() == 1
+    assert enc._natures_table.item(0, 1).text() == "Jolly"
+
+    # 4. In Gen I, Abilities tab shows the Gen I-II notice banner AND still loads reference abilities
+    enc._tabs.setCurrentIndex(2)
+    idx_g1 = window._game_combo.findData(2)
+    assert idx_g1 >= 0
+    window._game_combo.setCurrentIndex(idx_g1)
+    qtbot.wait(30)
+    assert enc._ab_gen12_banner.isVisible() is True
+    assert enc._ab_table.rowCount() > 0
+
+
+def test_encyclopedia_view_has_no_direct_qt_imports() -> None:
+    """Compatibility invariant: ui_desktop/views/encyclopedia_view.py must only import Qt via qt_compat."""
+    import ast
+
+    target = PROJECT_ROOT / "ui_desktop" / "views" / "encyclopedia_view.py"
+    tree = ast.parse(target.read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                assert not alias.name.startswith(("PySide6", "PyQt5", "PyQt")), (
+                    f"Direct Qt import {alias.name!r} in {target}"
+                )
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            assert not node.module.startswith(("PySide6", "PyQt5", "PyQt")), (
+                f"Direct Qt import from {node.module!r} in {target}"
+            )

@@ -96,12 +96,26 @@ data class KuroUiStrings(
     val backupDesc: String,
     val onlyCaughtChip: String,
     val includeFormsChip: String,
-    // Move Dex / Ability Dex / Natures
+    // Move Dex / Item Dex / Ability Dex / Natures
     val dexTabMoves: String,
+    val dexTabItems: String,
     val dexTabAbilities: String,
     val dexTabNatures: String,
     val dexSearchMoves: String,
+    val dexSearchItems: String,
     val dexSearchAbilities: String,
+    val dexSearchNatures: String,
+    val dexAllTypes: String,
+    val dexAbilitiesGen12Notice: String,
+    val dexPriorityLabel: String,
+    val dexEffectChanceSuffix: String,
+    val dexFlingLabel: String,
+    val dexDebutPrefix: String,
+    val dexNatureAll: String,
+    val dexNatureNeutral: String,
+    val dexNatureNeutralBadge: String,
+    val dexNatureDownAny: String,
+    val dexNoResults: String,
     val catAll: String,
     val catPhysical: String,
     val catSpecial: String,
@@ -283,6 +297,60 @@ object KuroI18n {
             "special" -> "Especial"
             "status" -> "Estado"
             else -> category
+        }
+    }
+
+    fun localizeItemCategory(categoryKey: String, langCode: String): String = when (langCode) {
+        "pt_BR" -> when (categoryKey) {
+            "all" -> "Todos"
+            "held_battle" -> "Combate"
+            "berries" -> "Frutas (Berries)"
+            "evolution" -> "Evolução"
+            "medicine" -> "Medicina"
+            "balls" -> "Poké Bolas"
+            "training" -> "Treino"
+            else -> categoryKey
+        }
+        "en" -> when (categoryKey) {
+            "all" -> "All"
+            "held_battle" -> "Battle / Held"
+            "berries" -> "Berries"
+            "evolution" -> "Evolution"
+            "medicine" -> "Medicine"
+            "balls" -> "Poké Balls"
+            "training" -> "Training"
+            else -> categoryKey
+        }
+        else -> when (categoryKey) {
+            "all" -> "Todos"
+            "held_battle" -> "Combate"
+            "berries" -> "Bayas"
+            "evolution" -> "Evolución"
+            "medicine" -> "Medicina"
+            "balls" -> "Poké Balls"
+            "training" -> "Entrenamiento"
+            else -> categoryKey
+        }
+    }
+
+    fun localizeStatShort(statCode: String?, langCode: String): String = when (langCode) {
+        "en" -> when (statCode) {
+            "hp" -> "HP"
+            "atk" -> "Atk"
+            "def" -> "Def"
+            "spa" -> "Sp.Atk"
+            "spd" -> "Sp.Def"
+            "spe" -> "Spe"
+            else -> ""
+        }
+        else -> when (statCode) {
+            "hp" -> "PS"
+            "atk" -> "Atq"
+            "def" -> "Def"
+            "spa" -> "At.Esp"
+            "spd" -> "Def.Esp"
+            "spe" -> "Vel"
+            else -> ""
         }
     }
 
@@ -551,10 +619,24 @@ object KuroI18n {
         onlyCaughtChip = "Solo capturados",
         includeFormsChip = "Formas (Reg/Mega/G-Max)",
         dexTabMoves = "Movimientos",
+        dexTabItems = "Objetos",
         dexTabAbilities = "Habilidades",
         dexTabNatures = "Naturalezas",
-        dexSearchMoves = "Buscar movimiento o efecto...",
-        dexSearchAbilities = "Buscar habilidad o descripción...",
+        dexSearchMoves = "Buscar movimiento por nombre o efecto...",
+        dexSearchItems = "Buscar objeto por nombre o efecto...",
+        dexSearchAbilities = "Buscar habilidad por nombre o efecto...",
+        dexSearchNatures = "Buscar naturaleza o estadística...",
+        dexAllTypes = "Todos",
+        dexAbilitiesGen12Notice = "Las habilidades debutaron en la Gen III. Mostrando catálogo de referencia.",
+        dexPriorityLabel = "Prio",
+        dexEffectChanceSuffix = "% ef.",
+        dexFlingLabel = "Lanz.",
+        dexDebutPrefix = "Gen",
+        dexNatureAll = "Todas",
+        dexNatureNeutral = "Neutras",
+        dexNatureNeutralBadge = "Neutra",
+        dexNatureDownAny = "−Stat: Todas",
+        dexNoResults = "Sin resultados para los filtros actuales.",
         catAll = "Todas",
         catPhysical = "Físico",
         catSpecial = "Especial",
@@ -710,10 +792,24 @@ object KuroI18n {
         onlyCaughtChip = "Só capturados",
         includeFormsChip = "Formas (Reg/Mega/G-Max)",
         dexTabMoves = "Golpes",
+        dexTabItems = "Itens",
         dexTabAbilities = "Habilidades",
         dexTabNatures = "Naturezas",
-        dexSearchMoves = "Buscar golpe ou efeito...",
-        dexSearchAbilities = "Buscar habilidade ou descrição...",
+        dexSearchMoves = "Buscar golpe por nome ou efeito...",
+        dexSearchItems = "Buscar item por nome ou efeito...",
+        dexSearchAbilities = "Buscar habilidade por nome ou efeito...",
+        dexSearchNatures = "Buscar natureza ou atributo...",
+        dexAllTypes = "Todos",
+        dexAbilitiesGen12Notice = "Habilidades estrearam na Ger III. Exibindo catálogo de referência.",
+        dexPriorityLabel = "Prio",
+        dexEffectChanceSuffix = "% ef.",
+        dexFlingLabel = "Arrem.",
+        dexDebutPrefix = "Ger",
+        dexNatureAll = "Todas",
+        dexNatureNeutral = "Neutras",
+        dexNatureNeutralBadge = "Neutra",
+        dexNatureDownAny = "−Stat: Todas",
+        dexNoResults = "Nenhum resultado para os filtros atuais.",
         catAll = "Todas",
         catPhysical = "Físico",
         catSpecial = "Especial",
@@ -869,10 +965,24 @@ object KuroI18n {
         onlyCaughtChip = "Caught only",
         includeFormsChip = "Forms (Reg/Mega/G-Max)",
         dexTabMoves = "Moves",
+        dexTabItems = "Items",
         dexTabAbilities = "Abilities",
         dexTabNatures = "Natures",
-        dexSearchMoves = "Search move or effect...",
-        dexSearchAbilities = "Search ability or description...",
+        dexSearchMoves = "Search move by name or effect...",
+        dexSearchItems = "Search item by name or effect...",
+        dexSearchAbilities = "Search ability by name or effect...",
+        dexSearchNatures = "Search nature or stat...",
+        dexAllTypes = "All",
+        dexAbilitiesGen12Notice = "Abilities debuted in Gen III. Showing reference catalog.",
+        dexPriorityLabel = "Prio",
+        dexEffectChanceSuffix = "% eff.",
+        dexFlingLabel = "Fling",
+        dexDebutPrefix = "Gen",
+        dexNatureAll = "All",
+        dexNatureNeutral = "Neutral",
+        dexNatureNeutralBadge = "Neutral",
+        dexNatureDownAny = "−Stat: All",
+        dexNoResults = "No results for current filters.",
         catAll = "All",
         catPhysical = "Physical",
         catSpecial = "Special",

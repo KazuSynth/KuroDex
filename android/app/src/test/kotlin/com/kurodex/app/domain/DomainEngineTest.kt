@@ -8,6 +8,7 @@ import com.kurodex.app.domain.engine.classifyRole
 import com.kurodex.app.domain.i18n.KuroI18n
 import com.kurodex.app.domain.model.AbilityInfo
 import com.kurodex.app.domain.model.GameContext
+import com.kurodex.app.domain.model.ItemInfo
 import com.kurodex.app.domain.model.MoveInfo
 import com.kurodex.app.domain.model.NatureInfo
 import com.kurodex.app.domain.model.PokemonForm
@@ -289,5 +290,110 @@ class DomainEngineTest {
         assertEquals("Lv. 15", KuroI18n.localizeLevelDisplay("level-up", 15, "en"))
         assertEquals("Ovo", KuroI18n.localizeLevelDisplay("egg", 0, "pt_BR"))
         assertEquals("Egg", KuroI18n.localizeLevelDisplay("egg", 0, "en"))
+    }
+
+    @Test
+    fun primaryEffectsAndMoveEffectChancePreferEffectText() {
+        val quickClaw = ItemInfo(
+            id = 194,
+            identifier = "quick-claw",
+            name = "Garra Rápida",
+            nameEn = "Quick Claw",
+            categoryKey = "held_battle",
+            effectText = "20% de probabilidad de atacar primero dentro de su rango de prioridad.",
+            description = "Permite atacar primero en ocasiones.",
+            flingPower = 80,
+            cost = 4000,
+            debutGenerationId = 2,
+        )
+        assertEquals(quickClaw.effectText, quickClaw.primaryEffect)
+
+        val fallbackItem = quickClaw.copy(effectText = "   ")
+        assertEquals(fallbackItem.description, fallbackItem.primaryEffect)
+
+        val firePunch = MoveInfo(
+            id = 7,
+            identifier = "fire-punch",
+            name = "Puño Fuego",
+            nameEn = "Fire Punch",
+            description = "Puñetazo ardiente. Puede quemar.",
+            typeInfo = fire,
+            category = "physical",
+            power = 75,
+            accuracy = 100,
+            pp = 15,
+            priority = 0,
+            effectChance = 10,
+            effectText = "10% de quemar al objetivo.",
+        )
+        assertEquals(10, firePunch.effectChance)
+        assertEquals("10% de quemar al objetivo.", firePunch.primaryEffect)
+        assertEquals(firePunch.description, firePunch.copy(effectText = "").primaryEffect)
+
+        val stench = AbilityInfo(
+            id = 1,
+            identifier = "stench",
+            name = "Hedor",
+            nameEn = "Stench",
+            description = "Puede hacer retroceder al objetivo.",
+            effectText = "Añade un 10% de probabilidad de hacer retroceder al objetivo al infligir daño directo.",
+        )
+        assertEquals(stench.effectText, stench.primaryEffect)
+        assertEquals(stench.description, stench.copy(effectText = "  ").primaryEffect)
+    }
+
+    @Test
+    fun localizeItemCategoryAndStatShortHaveFullParity() {
+        val categories = listOf("all", "held_battle", "berries", "evolution", "medicine", "balls", "training")
+        val langs = listOf("es", "pt_BR", "en")
+
+        for (lang in langs) {
+            for (cat in categories) {
+                val localized = KuroI18n.localizeItemCategory(cat, lang)
+                assertTrue("Empty label for $cat ($lang)", localized.isNotBlank())
+                if (cat != "all") {
+                    assertTrue("Unlocalized category $cat ($lang)", localized != cat)
+                }
+            }
+        }
+
+        assertEquals("Combate", KuroI18n.localizeItemCategory("held_battle", "es"))
+        assertEquals("Bayas", KuroI18n.localizeItemCategory("berries", "es"))
+        assertEquals("Evolución", KuroI18n.localizeItemCategory("evolution", "es"))
+        assertEquals("Medicina", KuroI18n.localizeItemCategory("medicine", "es"))
+        assertEquals("Poké Balls", KuroI18n.localizeItemCategory("balls", "es"))
+        assertEquals("Entrenamiento", KuroI18n.localizeItemCategory("training", "es"))
+        assertEquals("Todos", KuroI18n.localizeItemCategory("all", "es"))
+
+        assertEquals("Frutas (Berries)", KuroI18n.localizeItemCategory("berries", "pt_BR"))
+        assertEquals("Evolução", KuroI18n.localizeItemCategory("evolution", "pt_BR"))
+        assertEquals("Poké Bolas", KuroI18n.localizeItemCategory("balls", "pt_BR"))
+        assertEquals("Treino", KuroI18n.localizeItemCategory("training", "pt_BR"))
+
+        assertEquals("All", KuroI18n.localizeItemCategory("all", "en"))
+        assertEquals("Battle / Held", KuroI18n.localizeItemCategory("held_battle", "en"))
+        assertEquals("Berries", KuroI18n.localizeItemCategory("berries", "en"))
+        assertEquals("Evolution", KuroI18n.localizeItemCategory("evolution", "en"))
+        assertEquals("Medicine", KuroI18n.localizeItemCategory("medicine", "en"))
+        assertEquals("Poké Balls", KuroI18n.localizeItemCategory("balls", "en"))
+        assertEquals("Training", KuroI18n.localizeItemCategory("training", "en"))
+
+        assertEquals("HP", KuroI18n.localizeStatShort("hp", "en"))
+        assertEquals("Atk", KuroI18n.localizeStatShort("atk", "en"))
+        assertEquals("Def", KuroI18n.localizeStatShort("def", "en"))
+        assertEquals("Sp.Atk", KuroI18n.localizeStatShort("spa", "en"))
+        assertEquals("Sp.Def", KuroI18n.localizeStatShort("spd", "en"))
+        assertEquals("Spe", KuroI18n.localizeStatShort("spe", "en"))
+        assertEquals("", KuroI18n.localizeStatShort(null, "en"))
+
+        for (lang in listOf("es", "pt_BR")) {
+            assertEquals("PS", KuroI18n.localizeStatShort("hp", lang))
+            assertEquals("Atq", KuroI18n.localizeStatShort("atk", lang))
+            assertEquals("Def", KuroI18n.localizeStatShort("def", lang))
+            assertEquals("At.Esp", KuroI18n.localizeStatShort("spa", lang))
+            assertEquals("Def.Esp", KuroI18n.localizeStatShort("spd", lang))
+            assertEquals("Vel", KuroI18n.localizeStatShort("spe", lang))
+            assertEquals("", KuroI18n.localizeStatShort(null, lang))
+        }
     }
 }

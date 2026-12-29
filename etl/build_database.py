@@ -22,8 +22,17 @@ from collections import defaultdict
 from pathlib import Path
 
 from etl.download_csvs import ensure_pokeapi_csvs
+from etl.mechanics_catalog import (
+    _sanitize_pokeapi_prose,
+    localize_item_name_pt_br,
+    resolve_ability_effects,
+    resolve_item_category,
+    synthesize_item_effects,
+    synthesize_move_effects,
+)
 
 SPANISH_LANG_ID = 7
+SPANISH_LATAM_LANG_ID = 14
 ENGLISH_LANG_ID = 9
 
 GENERATIONS_DATA = [
@@ -164,7 +173,30 @@ def _pick_localized(
     by_lang: dict[int, str],
     fallback: str = "",
 ) -> str:
-    return by_lang.get(SPANISH_LANG_ID) or by_lang.get(ENGLISH_LANG_ID) or fallback
+    return (
+        by_lang.get(SPANISH_LANG_ID)
+        or by_lang.get(SPANISH_LATAM_LANG_ID)
+        or by_lang.get(ENGLISH_LANG_ID)
+        or fallback
+    )
+
+
+def _load_modern_flavor_text(
+    csv_dir: Path,
+    filename: str,
+    id_col: str,
+) -> dict[int, dict[int, str]]:
+    """Read a *_flavor_text.csv sorted by version_group_id ASC to retain the latest modern text."""
+    rows = _read_csv(csv_dir, filename)
+    rows.sort(key=lambda r: int(r["version_group_id"]) if r.get("version_group_id") else 0)
+    result: dict[int, dict[int, str]] = defaultdict(dict)
+    for row in rows:
+        lid = int(row["language_id"])
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID):
+            cleaned = _clean_text(row["flavor_text"])
+            if cleaned:
+                result[int(row[id_col])][lid] = cleaned
+    return result
 
 
 def _humanize_identifier(identifier: str) -> str:
@@ -431,19 +463,20 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
     ability_names_map: dict[int, dict[int, str]] = defaultdict(dict)
     for row in _read_csv(csv_dir, "ability_names.csv"):
         lid = int(row["local_language_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID):
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID):
             ability_names_map[int(row["ability_id"])][lid] = row["name"]
 
-    ability_desc_map: dict[int, dict[int, str]] = defaultdict(dict)
-    for row in _read_csv(csv_dir, "ability_flavor_text.csv"):
-        lid = int(row["language_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID):
-            ability_desc_map[int(row["ability_id"])][lid] = _clean_text(row["flavor_text"])
+    ability_desc_map = _load_modern_flavor_text(csv_dir, "ability_flavor_text.csv", "ability_id")
+    ability_prose_en: dict[int, str] = {}
     for row in _read_csv(csv_dir, "ability_prose.csv"):
         lid = int(row["local_language_id"])
         aid = int(row["ability_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID) and lid not in ability_desc_map[aid]:
-            ability_desc_map[aid][lid] = _clean_text(row["short_effect"] or row["effect"])
+        prose_clean = _sanitize_pokeapi_prose(row["short_effect"] or row["effect"])
+        if lid == ENGLISH_LANG_ID and prose_clean:
+            ability_prose_en[aid] = prose_clean
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID) and lid not in ability_desc_map[aid]:
+            if prose_clean:
+                ability_desc_map[aid][lid] = prose_clean
 
     ability_id_by_ident: dict[str, int] = {}
     ability_debut_gen: dict[int, int] = {}
@@ -457,14 +490,15 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
         name_es = _pick_localized(ability_names_map[aid], _humanize_identifier(ident))
         name_en = ability_names_map[aid].get(ENGLISH_LANG_ID, _humanize_identifier(ident))
         desc = _pick_localized(ability_desc_map[aid], "")
+        desc_en = ability_desc_map[aid].get(ENGLISH_LANG_ID) or ability_prose_en.get(aid, "")
         ability_id_by_ident[ident] = aid
         ability_debut_gen[aid] = debut
-        ability_rows.append((aid, ident, name_es, name_en, desc, debut))
+        ability_rows.append((aid, ident, name_es, name_en, desc, desc_en, debut))
 
     conn.executemany(
         """
-        INSERT INTO abilities (id, identifier, name, name_en, description, debut_generation_id)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO abilities (id, identifier, name, name_en, description, description_en, debut_generation_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
         """,
         ability_rows,
     )
@@ -543,7 +577,7 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
     item_names_map: dict[int, dict[int, str]] = defaultdict(dict)
     for row in _read_csv(csv_dir, "item_names.csv"):
         lid = int(row["local_language_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID):
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID):
             item_names_map[int(row["item_id"])][lid] = row["name"]
 
     move_names_preview: dict[int, dict[int, str]] = defaultdict(dict)
@@ -950,20 +984,26 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
     move_names_map: dict[int, dict[int, str]] = defaultdict(dict)
     for row in _read_csv(csv_dir, "move_names.csv"):
         lid = int(row["local_language_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID):
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID):
             move_names_map[int(row["move_id"])][lid] = row["name"]
 
-    move_flavor_map: dict[int, dict[int, str]] = defaultdict(dict)
-    for row in _read_csv(csv_dir, "move_flavor_text.csv"):
-        lid = int(row["language_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID):
-            move_flavor_map[int(row["move_id"])][lid] = _clean_text(row["flavor_text"])
+    move_flavor_map = _load_modern_flavor_text(csv_dir, "move_flavor_text.csv", "move_id")
 
     move_effect_map: dict[int, dict[int, str]] = defaultdict(dict)
     for row in _read_csv(csv_dir, "move_effect_prose.csv"):
         lid = int(row["local_language_id"])
-        if lid in (SPANISH_LANG_ID, ENGLISH_LANG_ID):
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID):
             move_effect_map[int(row["move_effect_id"])][lid] = _clean_text(row["short_effect"])
+
+    move_meta_map: dict[int, dict[str, str]] = {
+        int(row["move_id"]): row
+        for row in _read_csv(csv_dir, "move_meta.csv")
+    }
+    move_stat_changes_map: dict[int, list[tuple[int, int]]] = defaultdict(list)
+    for row in _read_csv(csv_dir, "move_meta_stat_changes.csv"):
+        move_stat_changes_map[int(row["move_id"])].append(
+            (int(row["stat_id"]), int(row["change"]))
+        )
 
     fallback_move_desc = {
         896: "Ataque característico del Starmóvil de tipo Fuego. Puede quemar al objetivo.",
@@ -995,19 +1035,40 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
         name_es = _pick_localized(move_names_map[mid], _humanize_identifier(ident))
         name_en = move_names_map[mid].get(ENGLISH_LANG_ID, _humanize_identifier(ident))
         eff_id = int(row["effect_id"]) if row.get("effect_id") else 0
-        desc = (
-            _pick_localized(move_flavor_map[mid], "")
-            or _pick_localized(move_effect_map[eff_id], "")
-            or fallback_move_desc.get(mid, f"Movimiento de tipo {_pick_localized(type_names_map[tid], '')}.")
+        cur_eff_chance = (
+            int(row["effect_chance"])
+            if row.get("effect_chance") and int(row["effect_chance"]) > 0
+            else None
         )
-        valid_move_ids.add(mid)
-        move_rows.append((mid, ident, name_es, name_en, desc, debut))
-
         cur_cat = DAMAGE_CLASS_MAP.get(int(row["damage_class_id"] or "1"), "status")
         cur_pow = int(row["power"]) if row["power"] else None
         cur_acc = int(row["accuracy"]) if row["accuracy"] else None
         cur_pp = int(row["pp"]) if row["pp"] else None
         cur_prio = int(row["priority"]) if row["priority"] else 0
+        target_id = int(row["target_id"]) if row.get("target_id") else 10
+
+        prose_en_raw = move_effect_map[eff_id].get(ENGLISH_LANG_ID, "")
+        prose_en_clean = _sanitize_pokeapi_prose(prose_en_raw, effect_chance=cur_eff_chance)
+        desc = (
+            _pick_localized(move_flavor_map[mid], "")
+            or _sanitize_pokeapi_prose(_pick_localized(move_effect_map[eff_id], ""), effect_chance=cur_eff_chance)
+            or fallback_move_desc.get(mid, f"Movimiento de tipo {_pick_localized(type_names_map[tid], '')}.")
+        )
+        desc_en = move_flavor_map[mid].get(ENGLISH_LANG_ID) or prose_en_clean
+
+        eff_es, eff_pt_br, eff_en = synthesize_move_effects(
+            ident,
+            damage_class=cur_cat,
+            priority=cur_prio,
+            target_id=target_id,
+            effect_chance=cur_eff_chance,
+            meta=move_meta_map.get(mid),
+            stat_changes=move_stat_changes_map.get(mid, []),
+            prose_en_raw=prose_en_raw,
+        )
+
+        valid_move_ids.add(mid)
+        move_rows.append((mid, ident, name_es, name_en, desc, desc_en, eff_es, eff_en, eff_pt_br, debut))
 
         changes = move_changes.get(mid, [])
         for gen_id in range(debut, 10):
@@ -1016,6 +1077,7 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
             m_acc = cur_acc
             m_pp = cur_pp
             m_prio = cur_prio
+            m_eff_chance = cur_eff_chance
             for chg_gen, crow in changes:
                 if gen_id < chg_gen:
                     if crow["type_id"] and int(crow["type_id"]) in TYPE_METADATA:
@@ -1028,6 +1090,9 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
                         m_pp = int(crow["pp"])
                     if crow["priority"]:
                         m_prio = int(crow["priority"])
+                    if crow.get("effect_chance"):
+                        val_ec = int(crow["effect_chance"])
+                        m_eff_chance = val_ec if val_ec > 0 else None
 
             if type_debut_gen.get(m_tid, 99) > gen_id:
                 m_tid = 1  # Normal fallback pre-debut
@@ -1039,16 +1104,22 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
             else:
                 m_cat = cur_cat
 
-            move_gen_rows.append((mid, gen_id, m_tid, m_cat, m_pow, m_acc, m_pp, m_prio))
+            move_gen_rows.append((mid, gen_id, m_tid, m_cat, m_pow, m_acc, m_pp, m_prio, m_eff_chance))
 
     conn.executemany(
-        "INSERT INTO moves (id, identifier, name, name_en, description, debut_generation_id) VALUES (?, ?, ?, ?, ?, ?)",
+        """
+        INSERT INTO moves (
+            id, identifier, name, name_en, description, description_en,
+            effect_es, effect_en, effect_pt_br, debut_generation_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
         move_rows,
     )
     conn.executemany(
         """
-        INSERT INTO move_gen_data (move_id, generation_id, type_id, category, power, accuracy, pp, priority)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO move_gen_data (
+            move_id, generation_id, type_id, category, power, accuracy, pp, priority, effect_chance
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         move_gen_rows,
     )
@@ -1174,8 +1245,112 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
         ],
     )
 
+    # 13. Items (filtered to useful categories with curated ES/PT-BR/EN mechanics)
+    item_debut_from_indices: dict[int, int] = {}
+    for row in _read_csv(csv_dir, "item_game_indices.csv"):
+        iid = int(row["item_id"])
+        gen_id = int(row["generation_id"])
+        if iid not in item_debut_from_indices or gen_id < item_debut_from_indices[iid]:
+            item_debut_from_indices[iid] = gen_id
+
+    item_flavor_rows = _read_csv(csv_dir, "item_flavor_text.csv")
+    item_flavor_rows.sort(key=lambda r: int(r["version_group_id"]) if r.get("version_group_id") else 0)
+    item_flavor_map: dict[int, dict[int, str]] = defaultdict(dict)
+    item_debut_from_flavor: dict[int, int] = {}
+    for row in item_flavor_rows:
+        iid = int(row["item_id"])
+        vg_id = int(row["version_group_id"]) if row.get("version_group_id") else 0
+        ft_gen = vg_to_gen.get(vg_id, 99)
+        if iid not in item_debut_from_flavor or ft_gen < item_debut_from_flavor[iid]:
+            item_debut_from_flavor[iid] = ft_gen
+        lid = int(row["language_id"])
+        if lid in (SPANISH_LANG_ID, SPANISH_LATAM_LANG_ID, ENGLISH_LANG_ID):
+            cleaned_ft = _clean_text(row["flavor_text"])
+            if cleaned_ft:
+                item_flavor_map[iid][lid] = cleaned_ft
+
+    item_prose_en: dict[int, str] = {}
+    for row in _read_csv(csv_dir, "item_prose.csv"):
+        if int(row["local_language_id"]) == ENGLISH_LANG_ID:
+            cleaned_pr = _sanitize_pokeapi_prose(row["short_effect"] or row["effect"])
+            if cleaned_pr:
+                item_prose_en[int(row["item_id"])] = cleaned_pr
+
+    item_rows = []
+    for row in _read_csv(csv_dir, "items.csv"):
+        iid = int(row["id"])
+        ident = row["identifier"]
+        cid = int(row["category_id"]) if row.get("category_id") else 0
+        ckey = resolve_item_category(iid, ident, cid)
+        if ckey is None:
+            continue
+        debut = item_debut_from_indices.get(iid, item_debut_from_flavor.get(iid, 99))
+        if debut > 9:
+            continue
+        debut = max(1, min(9, debut))
+
+        name_en = item_names_map[iid].get(ENGLISH_LANG_ID, _humanize_identifier(ident))
+        name_es = _pick_localized(item_names_map[iid], name_en)
+        name_pt = localize_item_name_pt_br(ident, name_en)
+
+        desc_es = _pick_localized(item_flavor_map[iid], "")
+        desc_en = item_flavor_map[iid].get(ENGLISH_LANG_ID) or item_prose_en.get(iid, "") or desc_es
+        desc_pt = ""
+        if not desc_es:
+            desc_es = desc_en
+
+        eff_es, eff_pt, eff_en = synthesize_item_effects(
+            ident,
+            ckey,
+            item_prose_en.get(iid, ""),
+            desc_es,
+            desc_en,
+            desc_pt,
+        )
+        fling_power = int(row["fling_power"]) if row.get("fling_power") else None
+        cost = int(row["cost"]) if row.get("cost") else 0
+
+        item_rows.append((
+            iid, ident, ckey,
+            name_es, name_en, name_pt,
+            eff_es, eff_en, eff_pt,
+            desc_es, desc_en, desc_pt,
+            fling_power, cost, debut,
+        ))
+
+    conn.executemany(
+        """
+        INSERT INTO items (
+            id, identifier, category_key,
+            name, name_en, name_pt_br,
+            effect_es, effect_en, effect_pt_br,
+            description, description_en, description_pt_br,
+            fling_power, cost, debut_generation_id
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        item_rows,
+    )
+
     # Apply tracked PT-BR & EN localization pack (moves, abilities, species, i18n_lookup)
     i18n_stats = apply_i18n_pack(conn)
+
+    # Populate abilities.effect_es / effect_en / effect_pt_br using curated mechanics + i18n fallback
+    ability_eff_updates = []
+    for aid, ident, desc_es, desc_en, desc_pt in conn.execute(
+        "SELECT id, identifier, description, description_en, description_pt_br FROM abilities"
+    ).fetchall():
+        eff_es, eff_pt, eff_en = resolve_ability_effects(
+            ident,
+            ability_prose_en.get(int(aid), ""),
+            desc_es or "",
+            desc_en or "",
+            desc_pt or "",
+        )
+        ability_eff_updates.append((eff_es, eff_en, eff_pt, int(aid)))
+    conn.executemany(
+        "UPDATE abilities SET effect_es = ?, effect_en = ?, effect_pt_br = ? WHERE id = ?",
+        ability_eff_updates,
+    )
 
     # Restore preserved user tables (profiles, caught builds, saved teams)
     for tbl, (cols, rows_old) in preserved_user_data.items():
@@ -1197,7 +1372,7 @@ def build_database(csv_dir: Path, db_path: Path) -> None:
         f"Built {db_path} in {elapsed:.2f}s | "
         f"{len(species_rows)} species, {len(form_rows)} forms, "
         f"{len(gen_data_rows)} gen snapshots, {len(move_rows)} moves, "
-        f"{len(seen_learnsets)} learnset entries, {len(enc_agg)} encounters | "
+        f"{len(item_rows)} items, {len(seen_learnsets)} learnset entries, {len(enc_agg)} encounters | "
         f"i18n pack: {i18n_stats['moves']} moves, {i18n_stats['abilities']} abilities, "
         f"{i18n_stats['species']} species, {i18n_stats['lookup']} lookup rows."
     )
@@ -1220,9 +1395,15 @@ def apply_i18n_pack(conn: sqlite3.Connection, pack_path: Path | None = None) -> 
         ("moves", "name_pt_br"),
         ("moves", "description_en"),
         ("moves", "description_pt_br"),
+        ("moves", "effect_es"),
+        ("moves", "effect_en"),
+        ("moves", "effect_pt_br"),
         ("abilities", "name_pt_br"),
         ("abilities", "description_en"),
         ("abilities", "description_pt_br"),
+        ("abilities", "effect_es"),
+        ("abilities", "effect_en"),
+        ("abilities", "effect_pt_br"),
         ("pokemon_species", "genus_en"),
         ("pokemon_species", "genus_pt_br"),
         ("pokemon_species", "flavor_text_en"),
@@ -1256,7 +1437,9 @@ def apply_i18n_pack(conn: sqlite3.Connection, pack_path: Path | None = None) -> 
         conn.executemany(
             """
             UPDATE moves
-            SET name_pt_br = ?, description_en = ?, description_pt_br = ?
+            SET name_pt_br = ?,
+                description_en = COALESCE(NULLIF(?, ''), description_en),
+                description_pt_br = ?
             WHERE id = ?
             """,
             move_updates,
@@ -1270,7 +1453,9 @@ def apply_i18n_pack(conn: sqlite3.Connection, pack_path: Path | None = None) -> 
         conn.executemany(
             """
             UPDATE abilities
-            SET name_pt_br = ?, description_en = ?, description_pt_br = ?
+            SET name_pt_br = ?,
+                description_en = COALESCE(NULLIF(?, ''), description_en),
+                description_pt_br = ?
             WHERE id = ?
             """,
             ability_updates,

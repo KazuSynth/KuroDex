@@ -518,3 +518,184 @@ def test_i18n_auto_detection_pt_br_en_and_localized_repository(repo: PokedexRepo
     finally:
         set_language_preference("es")
         repo.reload_caches()
+
+
+def test_encyclopedia_db_sanitization_and_no_placeholders() -> None:
+    """Verify items table completeness, no junk categories, and 0 leftover placeholders in ES/PT-BR/EN."""
+    import sqlite3
+
+    conn = sqlite3.connect(str(DB_PATH))
+    try:
+        items_count = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        assert 480 <= items_count <= 560, f"Unexpected items count: {items_count}"
+
+        forbidden = ("tm-materials", "picnic", "sandwich-ingredients")
+        for token in forbidden:
+            junk = conn.execute(
+                "SELECT COUNT(*) FROM items WHERE category_key LIKE ? OR identifier LIKE ?",
+                (f"%{token}%", f"%{token}%"),
+            ).fetchone()[0]
+            assert junk == 0, f"Found {junk} junk item rows matching {token!r}"
+
+        expected_cats = {"held_battle", "berries", "balls", "evolution", "medicine", "training"}
+        actual_cats = {
+            r[0] for r in conn.execute("SELECT DISTINCT category_key FROM items").fetchall()
+        }
+        assert expected_cats.issubset(actual_cats), f"Missing item categories: {expected_cats - actual_cats}"
+
+        # Zero $effect_chance or XXX placeholders across ES, PT-BR, and EN
+        text_cols = (
+            "name", "name_en", "name_pt_br",
+            "effect_es", "effect_en", "effect_pt_br",
+            "description", "description_en", "description_pt_br",
+        )
+        for tbl in ("moves", "abilities", "items"):
+            for col in text_cols:
+                bad_chance = conn.execute(
+                    f"SELECT COUNT(*) FROM {tbl} WHERE {col} LIKE '%$effect_chance%'"
+                ).fetchone()[0]
+                bad_xxx = conn.execute(
+                    f"SELECT COUNT(*) FROM {tbl} WHERE {col} LIKE '%XXX%'"
+                ).fetchone()[0]
+                assert bad_chance == 0, f"Found {bad_chance} '$effect_chance' in {tbl}.{col}"
+                assert bad_xxx == 0, f"Found {bad_xxx} 'XXX' in {tbl}.{col}"
+    finally:
+        conn.close()
+
+
+def test_encyclopedia_primary_effects_multilingual(repo: PokedexRepository) -> None:
+    """Verify key competitive items, moves, and abilities show exact numeric effects in ES/PT-BR/EN."""
+    try:
+        for lang in ("es", "pt_BR", "en"):
+            set_language_preference(lang)
+            repo.reload_caches()
+
+            items = {it.identifier: it for it in repo.list_items(9)}
+            moves = {mv.identifier: mv for mv in repo.list_moves(9)}
+            abilities = {ab.identifier: ab for ab in repo.list_abilities(9)}
+
+            quick_claw = items["quick-claw"]
+            assert "20%" in quick_claw.primary_effect, f"[{lang}] quick-claw: {quick_claw.primary_effect!r}"
+
+            leftovers = items["leftovers"]
+            assert ("1/16" in leftovers.primary_effect or "6.25%" in leftovers.primary_effect), (
+                f"[{lang}] leftovers: {leftovers.primary_effect!r}"
+            )
+
+            life_orb = items["life-orb"]
+            assert "30%" in life_orb.primary_effect and "10%" in life_orb.primary_effect, (
+                f"[{lang}] life-orb: {life_orb.primary_effect!r}"
+            )
+
+            fire_punch = moves["fire-punch"]
+            assert fire_punch.effect_chance == 10
+            assert "10%" in fire_punch.primary_effect, f"[{lang}] fire-punch: {fire_punch.primary_effect!r}"
+
+            rock_slide = moves["rock-slide"]
+            assert rock_slide.effect_chance == 30
+            assert "30%" in rock_slide.primary_effect, f"[{lang}] rock-slide: {rock_slide.primary_effect!r}"
+
+            stench = abilities["stench"]
+            assert "10%" in stench.primary_effect, f"[{lang}] stench: {stench.primary_effect!r}"
+    finally:
+        set_language_preference("es")
+        repo.reload_caches()
+
+
+def test_list_items_filters_by_category_search_and_generation(repo: PokedexRepository) -> None:
+    # Category filtering across all 6 item categories
+    for cat_key in ("held_battle", "berries", "balls", "evolution", "medicine", "training"):
+        cat_items = repo.list_items(9, category_key=cat_key)
+        assert len(cat_items) > 0, f"No items returned for category {cat_key}"
+        assert all(it.category_key == cat_key for it in cat_items)
+
+    # Accent-insensitive search in Spanish
+    qc_results = repo.list_items(9, search="garra rapida")
+    assert any(it.identifier == "quick-claw" for it in qc_results)
+
+    # Historical debut_generation_id filtering
+    for gen_id in (1, 2, 3, 4, 5, 9):
+        gen_items = repo.list_items(gen_id)
+        assert all(it.debut_generation_id <= gen_id for it in gen_items)
+    assert len(repo.list_items(1)) < len(repo.list_items(9))
+    # Life Orb debuted in Gen IV
+    assert all(it.identifier != "life-orb" for it in repo.list_items(3))
+    assert any(it.identifier == "life-orb" for it in repo.list_items(4))
+    # Quick Claw debuted in Gen II
+    assert all(it.identifier != "quick-claw" for it in repo.list_items(1))
+    assert any(it.identifier == "quick-claw" for it in repo.list_items(2))
+
+
+def test_list_natures_filters_and_neutral_count(repo: PokedexRepository) -> None:
+    all_natures = repo.list_natures()
+    assert len(all_natures) == 25
+
+    neutral = repo.list_natures(neutral_only=True)
+    assert len(neutral) == 5
+    assert all(n.is_neutral and n.increased_stat is None and n.decreased_stat is None for n in neutral)
+
+    spe_up_spa_down = repo.list_natures(increased_stat="spe", decreased_stat="spa")
+    assert len(spe_up_spa_down) == 1
+    assert spe_up_spa_down[0].identifier == "jolly"
+
+    spe_up = repo.list_natures(increased_stat="spe")
+    assert len(spe_up) == 4
+    assert all(n.increased_stat == "spe" for n in spe_up)
+
+    spa_down = repo.list_natures(decreased_stat="spa")
+    assert len(spa_down) == 4
+    assert all(n.decreased_stat == "spa" for n in spa_down)
+
+    searched = repo.list_natures(search="alegre")
+    assert any(n.identifier == "jolly" for n in searched)
+    searched_en = repo.list_natures(search="adamant")
+    assert any(n.identifier == "adamant" for n in searched_en)
+
+
+def test_localize_item_category_multilingual() -> None:
+    from core.i18n import localize_item_category
+
+    categories = ("all", "held_battle", "berries", "evolution", "medicine", "balls", "training")
+    for lang in ("es", "pt_BR", "en"):
+        for cat in categories:
+            label = localize_item_category(cat, lang=lang)
+            assert isinstance(label, str) and label.strip() != ""
+            if cat != "all":
+                assert label != cat, f"Category {cat} was not localized for {lang}"
+
+    # Spot-check distinct translations across languages
+    assert localize_item_category("berries", lang="es") == "Bayas"
+    assert localize_item_category("berries", lang="pt_BR") == "Frutas (Berries)"
+    assert localize_item_category("berries", lang="en") == "Berries"
+    assert localize_item_category("balls", lang="pt_BR") == "Poké Bolas"
+    assert localize_item_category("held_battle", lang="en") == "Battle / Held"
+    assert localize_item_category("training", lang="es") == "Entrenamiento"
+    assert localize_item_category("training", lang="pt_BR") == "Treino"
+    assert localize_item_category("training", lang="en") == "Training"
+
+
+def test_android_bundled_database_schema_v2_and_items() -> None:
+    """Verify bundled DBs have user_version == 2 and populated items (Android DB checked when prepared)."""
+    import sqlite3
+
+    # Always verify the primary database generated by ETL
+    conn_main = sqlite3.connect(str(DB_PATH))
+    try:
+        assert conn_main.execute("PRAGMA user_version").fetchone()[0] == 2
+        main_items = conn_main.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        assert 480 <= main_items <= 560, f"Unexpected main items count: {main_items}"
+    finally:
+        conn_main.close()
+
+    android_db = PROJECT_ROOT / "android" / "app" / "src" / "main" / "assets" / "pokedex.db"
+    if not android_db.exists():
+        pytest.skip("Android bundled DB not prepared in this environment (CI prepare-data/desktop)")
+
+    conn = sqlite3.connect(str(android_db))
+    try:
+        user_version = conn.execute("PRAGMA user_version").fetchone()[0]
+        assert user_version == 2, f"Expected PRAGMA user_version == 2, got {user_version}"
+        items_count = conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
+        assert 480 <= items_count <= 560, f"Unexpected Android items count: {items_count}"
+    finally:
+        conn.close()

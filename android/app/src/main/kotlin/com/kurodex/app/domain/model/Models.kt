@@ -51,7 +51,10 @@ data class AbilityInfo(
     val name: String,
     val nameEn: String,
     val description: String,
-)
+    val effectText: String = "",
+) {
+    val primaryEffect: String get() = effectText.ifBlank { description }
+}
 
 data class MoveInfo(
     val id: Int,
@@ -65,7 +68,11 @@ data class MoveInfo(
     val accuracy: Int?,
     val pp: Int?,
     val priority: Int = 0,
+    val effectChance: Int? = null,
+    val effectText: String = "",
 ) {
+    val primaryEffect: String get() = effectText.ifBlank { description }
+
     val categoryEs: String
         get() = when (category) {
             "physical" -> "Físico"
@@ -73,6 +80,21 @@ data class MoveInfo(
             "status" -> "Estado"
             else -> category
         }
+}
+
+data class ItemInfo(
+    val id: Int,
+    val identifier: String,
+    val name: String,
+    val nameEn: String,
+    val categoryKey: String,
+    val effectText: String,
+    val description: String,
+    val flingPower: Int? = null,
+    val cost: Int = 0,
+    val debutGenerationId: Int = 1,
+) {
+    val primaryEffect: String get() = effectText.ifBlank { description }
 }
 
 data class LearnsetEntry(

@@ -63,14 +63,17 @@ def get_user_data_dir() -> Path:
 
 
 def _has_full_i18n_schema(db_path: Path) -> bool:
-    """Return True if the SQLite database includes full ES/PT-BR/EN localization tables & columns."""
+    """Return True if the SQLite database includes full ES/PT-BR/EN localization & encyclopedia schema."""
     conn: sqlite3.Connection | None = None
     try:
         conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         has_lookup = conn.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='i18n_lookup'"
         ).fetchone()
-        if not has_lookup:
+        has_items = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='items'"
+        ).fetchone()
+        if not (has_lookup and has_items):
             return False
         move_cols = {r[1] for r in conn.execute("PRAGMA table_info(moves)").fetchall()}
         ability_cols = {r[1] for r in conn.execute("PRAGMA table_info(abilities)").fetchall()}
@@ -78,6 +81,7 @@ def _has_full_i18n_schema(db_path: Path) -> bool:
         return (
             "name_pt_br" in move_cols
             and "description_pt_br" in move_cols
+            and "effect_es" in move_cols
             and "name_pt_br" in ability_cols
             and "genus_pt_br" in species_cols
         )
